@@ -2,8 +2,10 @@
 
 A zero-dependency, `const`-first date and time library for Rust.
 
-Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scratch to be **clean, fast, and usable at compile time**:
+Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scratch around a **clean, concise, and idiomatic Rust codebase**:
 
+- **Small and readable:** a compact total implementation with straightforward modules, easy to read, audit, and embed.
+- **Idiomatic API:** const generics, operator overloading, and familiar Rust conventions; no macros or exotic abstractions.
 - **Zero dependencies:** only the Rust standard library; no `chrono`, `time`, or `num-traits`.
 - **Const-first:** construction, field access, arithmetic, and formatting are mostly `const fn`, so they can be used in `const` items.
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
