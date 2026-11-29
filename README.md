@@ -16,6 +16,10 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 
 [中文文档](readme_cn.md)
 
+## Epoch
+
+Both `from_duration()` and `from_period()` are measured from the same epoch: **`2000-03-01 00:00:00.000` in the target timezone**. `from_duration()` treats it as an exact millisecond offset; `from_period()` treats March 2000 as month 0. Use `from_ymd()` when you want to specify an absolute date directly.
+
 ## Installation
 
 ```toml

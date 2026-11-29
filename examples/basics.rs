@@ -18,6 +18,7 @@ fn main() {
     let from_period = BeijingDateTime::from_period(rel_months).d(10).h(14);
     println!("Period 构造:   {}", from_period.to_iso_string());
 
+    // from_duration 同样以 2000-03-01 00:00:00.000 为基准，单位是精确毫秒
     let from_dur = BeijingDateTime::from_duration(Duration::from_days(30).h(17));
     println!("Duration 构造: {}", from_dur.to_iso_string());
 
