@@ -30,7 +30,7 @@ fn main() {
     println!("\n+5h30m:        {}", later.to_iso_string());
     println!("差值:          {} 小时", later.diff(dt).as_hours());
 
-    // 4) 历法偏移（粗略，月长不固定）
+    // 4) 历法偏移（按日历精确计算，月长 28–31 天）
     let next_month = dt + Period::from_months(1);
     println!("+1 个月:       {}", next_month.to_iso_string());
 

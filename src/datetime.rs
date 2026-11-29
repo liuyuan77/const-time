@@ -34,7 +34,7 @@
 //! |      | `hour()`, `minute()`, `second()`, `millis()` | 获取时间字段 |
 //! | 设置 | `with_year()`, `with_month()`, … | 链式设置字段 |
 //! | 偏移 | `y()`, `m()`, `d()`, `h()`, … | 链式增减 |
-//! |      | `cross(period)` | 粗略时段偏移（可能有 ±3 天误差） |
+//! |      | `cross(period)` | 历法时段偏移（按日历精确计算，月长 28–31 天） |
 //! |      | `add(duration)` | 精确时长偏移 |
 //! | 时区 | `to_timezone<TZ>()` | 转换为指定时区时间 |
 //! | 格式化 | `to_iso_string()` | ISO 8601 格式 |
@@ -177,7 +177,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     // ============================================================
-    // 分解方法（将时间点拆解为粗略部分和精确部分）
+    // 分解方法（将时间点拆解为月索引部分和月内偏移）
     // ============================================================
 
     /// 获取月时段和月内偏移（内部方法）
@@ -351,20 +351,21 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// 穿越指定时段（const 版本的 `+ Period`）
     ///
-    /// 这是"粗略"偏移，月份长度不固定（28-31天），
-    /// 因此结果可能存在 ±3天 的误差。
+    /// 按日历规则精确偏移年月，月份有 28-31 天，实际经过天数取决于目标月份长度。
+    /// 该方法保留月内偏移：例如非闰年 1 月 31 日加 1 个月得到 3 月 3 日，不是误差。
+    /// 月份穿越按 400 年周期计算，含闰年规则。
     pub const fn cross(self, period: Period) -> Self {
         let (period_part, offset) = self.split();
         let new_period = period_part.add(period);
         Self::from_period(new_period).add(offset)
     }
 
-     /// 添加年（粗略偏移）
+    /// 按日历精确添加年
     pub const fn y(self, years: i64) -> Self {
          self.cross(Period::from_years(years))
     }
 
-    /// 添加月（粗略偏移）
+    /// 按日历精确添加月
     pub const fn m(self, months: i64) -> Self {
         self.cross(Period::from_months(months))
     }
@@ -532,7 +533,7 @@ impl<const OFFSET_MS: i64> Add<Period> for DateTime<OFFSET_MS> {
 
 
 // ============================================================
-// 工具方法（验证split方法中，平均月误差不超过3天）
+// 工具方法（验证 split 中平均月估算的修正范围）
 // ============================================================
 #[cfg(test)]
 mod stats {
@@ -773,6 +774,15 @@ mod tests {
 
         let dt3 = dt.cross(Period::from_years(1));
         assert_eq!(dt3.ymd_hms(), (2027, 7, 11, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn test_cross_preserves_intra_month_offset() {
+        let jan31 = BeijingDateTime::from_ymd(2026, 1, 31);
+        assert_eq!(jan31.cross(Period::from_months(1)).ymd(), (2026, 3, 3));
+
+        let leap_jan31 = BeijingDateTime::from_ymd(2028, 1, 31);
+        assert_eq!(leap_jan31.cross(Period::from_months(1)).ymd(), (2028, 3, 2));
     }
 
     #[test]

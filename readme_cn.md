@@ -10,7 +10,7 @@
 - **全 const**：构造、字段读取、运算、格式化基本都是 `const fn`，可写进 `const` 常量。
 - **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
-- **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（年月，粗略）各司其职，避免"一个月等于多少秒"的歧义。
+- **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
 
 ## 安装
 
@@ -35,7 +35,7 @@ const LATER: BeijingDateTime = D.add(Duration::from_days(5));
 const DIFF: Duration = LATER.diff(D);
 assert_eq!(DIFF.as_days(), 5);
 
-// 3) 历法偏移（月长不固定，可能 ±3 天）
+// 3) 历法偏移（按日历精确计算，实际天数随 28–31 天月长变化）
 let next = D + Period::from_months(3);
 assert_eq!(next.to_date_string(), "2026-10-11");
 
@@ -68,6 +68,8 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 - **dates_bytes**：`YYYYMMDD` / `YYYY-MM-DD` / 扩展年份字节，含公元前负年与往返解析
 
 > 注意：`from_period` 的参数是「相对基准点 2000-03 的月数」，不是绝对年月。要构造绝对日期请用 `from_ymd(y, m, d)`，或先减去基准 `Period::from_years(2000).m(3)`。
+>
+> `cross()` 会保留月内偏移。例如非闰年 1 月 31 日加 1 个月会到 3 月 3 日，因为 2 月只有 28 天。这是按日历规则精确计算，不是误差。
 
 ## 类型一览
 
@@ -75,7 +77,7 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 | --- | --- | --- |
 | `DateTime<OFFSET>` | 时间点 | `Duration`（毫秒，相对 2000-03-01） |
 | `Duration` | 精确时长 | `i64` 毫秒 |
-| `Period` | 粗略时段 | `i64` 月数 |
+| `Period` | 历法时段 | `i64` 月数 |
 | `TimeRange<OFFSET>` | 左闭右开区间 | 两个 `DateTime` |
 | `Timezone` | 时区偏移常量 | `i64` 毫秒 |
 
@@ -85,7 +87,7 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 
 - 构造与取值用全写：`from_ymd` / `from_millis` / `as_days`
 - 链式偏移用 SI 单位符号：`.d()` `.h()` `.min()` `.s()` `.ms()`，以及历法的 `.y()` `.m()`
-- 月份穿越按 400 年周期精确计算，含闰年规则；`cross()` 属"粗略"偏移，可能有 ±3 天误差
+- 月份穿越按 400 年周期精确计算，含闰年规则；`cross()` 按日历规则精确偏移年月，保留月内偏移，因此实际经过天数取决于目标月份长度（28–31 天），不是误差
 - 支持 `+`/`-` 运算符重载、`Sum`、const 比较（`lt` / `le` / `eq`）
 
 ## 许可

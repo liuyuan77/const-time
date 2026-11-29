@@ -10,7 +10,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Const-first:** construction, field access, arithmetic, and formatting are mostly `const fn`, so they can be used in `const` items.
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
-- **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (calendar months) have distinct roles, avoiding the ambiguity of "how many seconds is a month".
+- **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
 
 [中文文档](readme_cn.md)
 
@@ -37,7 +37,7 @@ const LATER: BeijingDateTime = D.add(Duration::from_days(5));
 const DIFF: Duration = LATER.diff(D);
 assert_eq!(DIFF.as_days(), 5);
 
-// 3) Calendar offset (month lengths vary, so this may be off by ±3 days)
+// 3) Calendar offset (exact by calendar rules; elapsed days vary with 28–31-day months)
 let next = D + Period::from_months(3);
 assert_eq!(next.to_date_string(), "2026-10-11");
 
@@ -70,6 +70,8 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 - **dates_bytes:** `YYYYMMDD` / `YYYY-MM-DD` / extended-year byte dates, including negative years (BC) and round-trip parsing
 
 > Note: the argument to `from_period` is "months relative to the `2000-03` epoch", not an absolute year and month. To construct an absolute date, use `from_ymd(y, m, d)`, or first subtract the epoch `Period::from_years(2000).m(3)`.
+>
+> `cross()` preserves the intra-month offset. For example, adding one month to Jan 31 lands on Mar 3 in a non-leap year because February has 28 days. This is deterministic calendar arithmetic, not an approximation.
 
 ## Type overview
 
@@ -87,7 +89,7 @@ Common aliases: `BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTim
 
 - Constructors and accessors use full names: `from_ymd` / `from_millis` / `as_days`
 - Chained offsets use SI unit symbols: `.d()` `.h()` `.min()` `.s()` `.ms()`, and calendar `.y()` `.m()`
-- Month crossing is computed precisely over a 400-year cycle, including leap years; `cross()` is an approximate offset and may be off by ±3 days
+- Month crossing is computed precisely over a 400-year cycle, including leap years; `cross()` shifts by calendar months/years exactly, preserving the intra-month offset, so elapsed days depend on actual month lengths (28–31 days)
 - Supports `+` / `-` operator overloading, `Sum`, and const comparisons (`lt` / `le` / `eq`)
 
 ## License

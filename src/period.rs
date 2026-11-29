@@ -2,7 +2,7 @@
 // period.rs
 // ============================================================
 
-//! 粗略时段（Period）
+//! 历法时段（Period）
 
 use std::ops::{Add, Sub, Mul, Div, Neg};
 
@@ -10,9 +10,10 @@ use std::ops::{Add, Sub, Mul, Div, Neg};
 const MONTHS_PER_YEAR: i64 = 12;
 const MONTHS_PER_QUARTER: i64 = 3;
 
-/// 粗略时段：以年、月为单位的计划性时间长度
+/// 历法时段：以年、月为单位的日历长度
 ///
-/// - 仅用于计划场景（如"3个月后交付"）
+/// - 用于按日历计算的时间长度（如"3个月后交付"）
+/// - 精确性体现在日历规则上，而不是固定毫秒数（月长 28–31 天）
 /// - 可正可负
 /// - ❌ 不混入"日"或更小单位（无锚定时无意义）
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
