@@ -30,7 +30,7 @@ The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` —
 
 ```toml
 [dependencies]
-const-time = "0.1"
+const-time = "1.0"
 ```
 
 ## Quick start

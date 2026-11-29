@@ -28,7 +28,7 @@
 
 ```toml
 [dependencies]
-const-time = "0.1"
+const-time = "1.0"
 ```
 
 ## 快速上手
