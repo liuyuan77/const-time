@@ -22,6 +22,10 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 
 Both `from_duration()` and `from_period()` are measured from the same epoch: **`2000-03-01 00:00:00.000` in the target timezone**. `from_duration()` treats it as an exact millisecond offset; `from_period()` treats March 2000 as month 0. Use `from_ymd()` when you want to specify an absolute date directly.
 
+## 1.0 scope
+
+The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` — and their constructors, arithmetic, and timezone conversion are covered by the 1.0 stability commitment. The string conversion helpers in `src/datetime_string.rs` (`to_iso_string()`, `to_date_string()`, `from_*_date()`, etc.) are functional and tested, but are **not yet covered by the 1.0 API stability guarantee**; their details may be adjusted in future releases. This does not affect current usage.
+
 ## Installation
 
 ```toml

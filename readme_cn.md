@@ -20,6 +20,10 @@
 
 `from_duration()` 与 `from_period()` 都从同一个基准点起算：**目标时区的 `2000-03-01 00:00:00.000`**。`from_duration()` 把它当作精确毫秒偏移，`from_period()` 把 2000 年 3 月当作第 0 月。如果要直接写绝对年月日，请用 `from_ymd()`。
 
+## 1.0 范围
+
+核心类型 `DateTime`、`Duration`、`Period`、`TimeRange`、`Timezone` 及其构造、运算、时区转换纳入 1.0 稳定性承诺。`src/datetime_string.rs` 中的字符串转换/解析扩展（`to_iso_string()`、`to_date_string()`、`from_*_date()` 等）功能可用且已测试，但**暂不纳入 1.0 API 稳定性承诺**，后续版本可能调整细节；这不影响当前使用。
+
 ## 安装
 
 ```toml
