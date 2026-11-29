@@ -6,6 +6,12 @@
 
 use super::DateTime;
 
+/// 单个 ASCII 十进制数字 → i64；非数字返回 None（const 友好，无 panic）
+const fn dec(c: u8) -> Option<i64> {
+    let d = c.wrapping_sub(b'0');
+    if d <= 9 { Some(d as i64) } else { None }
+}
+
 impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     pub const fn to_compact_date(&self) -> Option<[u8; 8]> {
         let (y, m, d) = self.ymd();
@@ -174,33 +180,34 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         Some(Self::from_ymd(y, m, d))
     }
 
+    /// 解析 `to_iso_date_ext::<N>` 生成的扩展 ISO 日期（`[年]-[月2]-[日2]`）。
+    ///
+    /// 年字段宽 `N - 6`（N≥7），可为前导 0、前导空格及可选负号（公元前），
+    /// 与 `to_iso_date_ext` 的补 0 / 负号输出对称，支持二者往返。
     pub const fn from_iso_date_ext<const N: usize>(b: [u8; N]) -> Option<Self> {
-        if N < 5 { return None; }
+        if N < 7 { return None; }
 
-        let mut pos: usize = N;   // 下一个待读位置（从右往左）
+        // 固定尾部：`-MM-DD`（6 字节），年字段在 [0, N-6)
+        let yd = N - 6;
 
-        // 1. 日（2 位）
-        pos -= 1;
-        let d1 = b[pos] as i64 - b'0' as i64; if d1 < 0 || d1 > 9 { return None; }
-        pos -= 1;
-        let d0 = b[pos] as i64 - b'0' as i64; if d0 < 0 || d0 > 9 { return None; }
+        // 1. 分隔符位置
+        if b[N - 3] != b'-' || b[N - 6] != b'-' { return None; }
+
+        // 2. 日（b[N-2], b[N-1]）
+        let Some(d1) = dec(b[N - 1]) else { return None; };
+        let Some(d0) = dec(b[N - 2]) else { return None; };
         let d = d0 * 10 + d1;
         if d < 1 || d > 31 { return None; }
 
-        // 2. 月（2 位）
-        pos -= 1;
-        let m1 = b[pos] as i64 - b'0' as i64; if m1 < 0 || m1 > 9 { return None; }
-        pos -= 1;
-        let m0 = b[pos] as i64 - b'0' as i64; if m0 < 0 || m0 > 9 { return None; }
+        // 3. 月（b[N-5], b[N-4]）
+        let Some(m1) = dec(b[N - 4]) else { return None; };
+        let Some(m0) = dec(b[N - 5]) else { return None; };
         let m = m0 * 10 + m1;
         if m < 1 || m > 12 { return None; }
 
-        // 3. 剩余 [0, pos) 是年：前导空格 + 可选负号 + 数字
-        //    从左到右扫描剩余部分
-        let yd = pos;   // 年字段宽度
-
+        // 4. 年字段 [0, yd)：前导空格 → 可选负号 → 数字（可含前导 0）
         let mut i: usize = 0;
-        while i < yd && b[i] == b' ' { i += 1; }   // 跳过前导空格
+        while i < yd && b[i] == b' ' { i += 1; }
 
         let mut neg = false;
         if i < yd && b[i] == b'-' { neg = true; i += 1; }
@@ -208,9 +215,8 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         let mut y: i128 = 0;
         let mut digits: usize = 0;
         while i < yd {
-            let c = b[i];
-            if c < b'0' || c > b'9' { return None; }
-            y = y * 10 + (c - b'0') as i128;
+            let Some(v) = dec(b[i]) else { return None; };
+            y = y * 10 + v as i128;
             digits += 1;
             if digits > 19 { return None; }   // 防 i128 溢出
             i += 1;
@@ -220,5 +226,195 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         if y > i64::MAX as i128 || y < i64::MIN as i128 { return None; }
 
         Some(Self::from_ymd(y as i64, m, d))
+    }
+}
+
+// ============================================================
+// 测试
+// ============================================================
+
+#[cfg(test)]
+mod tests {
+    use crate::BeijingDateTime;
+
+    // ------------------------------------------------------------
+    // to_compact_date / to_iso_date
+    // ------------------------------------------------------------
+
+    #[test]
+    fn test_to_compact_date() {
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_compact_date(), Some(*b"20260711"));
+    }
+
+    #[test]
+    fn test_to_compact_date_padded() {
+        // 月、日均补零
+        assert_eq!(
+            BeijingDateTime::from_ymd(2000, 1, 1).to_compact_date(),
+            Some(*b"20000101")
+        );
+        assert_eq!(
+            BeijingDateTime::from_ymd(1999, 12, 31).to_compact_date(),
+            Some(*b"19991231")
+        );
+    }
+
+    #[test]
+    fn test_to_compact_date_out_of_range() {
+        // 年份超出 0000..=9999 → None
+        assert_eq!(BeijingDateTime::from_ymd(-1, 1, 1).to_compact_date(), None);
+        assert_eq!(BeijingDateTime::from_ymd(10000, 1, 1).to_compact_date(), None);
+    }
+
+    #[test]
+    fn test_to_iso_date() {
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_iso_date(), Some(*b"2026-07-11"));
+        assert_eq!(
+            BeijingDateTime::from_ymd(2000, 1, 1).to_iso_date(),
+            Some(*b"2000-01-01")
+        );
+    }
+
+    #[test]
+    fn test_to_iso_date_out_of_range() {
+        assert_eq!(BeijingDateTime::from_ymd(-1, 1, 1).to_iso_date(), None);
+        assert_eq!(BeijingDateTime::from_ymd(10000, 1, 1).to_iso_date(), None);
+    }
+
+    // ------------------------------------------------------------
+    // to_iso_date_ext
+    // ------------------------------------------------------------
+
+    #[test]
+    fn test_to_iso_date_ext_default() {
+        // N=10：年 4 位，与 to_iso_date 一致
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<10>(), Some(*b"2026-07-11"));
+    }
+
+    #[test]
+    fn test_to_iso_date_ext_short_year() {
+        // N=8：年字段仅 2 位，2026（4 位）放不下 → None（不截断）
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<8>(), None);
+        // 2 位年份则恰好放下
+        let dt = BeijingDateTime::from_ymd(26, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<8>(), Some(*b"26-07-11"));
+    }
+
+    #[test]
+    fn test_to_iso_date_ext_padded_year() {
+        // N=16：年字段 10 位，高位补 0
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<16>(), Some(*b"0000002026-07-11"));
+    }
+
+    #[test]
+    fn test_to_iso_date_ext_negative_year() {
+        // 负年：最左放负号
+        let dt = BeijingDateTime::from_ymd(-1, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<10>(), Some(*b"-001-07-11"));
+        // 年字段只有 1 位，放不下负号 → None
+        assert_eq!(dt.to_iso_date_ext::<7>(), None);
+    }
+
+    #[test]
+    fn test_to_iso_date_ext_bad_width() {
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11);
+        assert_eq!(dt.to_iso_date_ext::<6>(), None);
+        assert_eq!(dt.to_iso_date_ext::<17>(), None);
+    }
+
+    // ------------------------------------------------------------
+    // from_compact_date
+    // ------------------------------------------------------------
+
+    #[test]
+    fn test_from_compact_date() {
+        let dt = BeijingDateTime::from_compact_date(*b"20260711").unwrap();
+        assert_eq!(dt.ymd(), (2026, 7, 11));
+    }
+
+    #[test]
+    fn test_from_compact_date_invalid() {
+        // 非数字
+        assert_eq!(BeijingDateTime::from_compact_date(*b"2026a711"), None);
+        // 月越界
+        assert_eq!(BeijingDateTime::from_compact_date(*b"20260011"), None);
+        assert_eq!(BeijingDateTime::from_compact_date(*b"20261311"), None);
+        // 日越界
+        assert_eq!(BeijingDateTime::from_compact_date(*b"20260700"), None);
+        assert_eq!(BeijingDateTime::from_compact_date(*b"20260732"), None);
+    }
+
+    #[test]
+    fn test_compact_roundtrip() {
+        for (y, m, d) in [(2026, 7, 11), (2000, 1, 1), (1999, 12, 31), (2024, 2, 29)] {
+            let dt = BeijingDateTime::from_ymd(y, m, d);
+            let bytes = dt.to_compact_date().unwrap();
+            let back = BeijingDateTime::from_compact_date(bytes).unwrap();
+            assert_eq!(back.ymd(), (y, m, d));
+        }
+    }
+
+    // ------------------------------------------------------------
+    // from_iso_date_ext
+    // ------------------------------------------------------------
+
+    #[test]
+    fn test_from_iso_date_ext() {
+        let dt = BeijingDateTime::from_iso_date_ext(*b"2026-07-11").unwrap();
+        assert_eq!(dt.ymd(), (2026, 7, 11));
+    }
+
+    #[test]
+    fn test_from_iso_date_ext_negative_year() {
+        let dt = BeijingDateTime::from_iso_date_ext(*b"-001-07-11").unwrap();
+        assert_eq!(dt.ymd(), (-1, 7, 11));
+    }
+
+    #[test]
+    fn test_from_iso_date_ext_leading_spaces() {
+        let dt = BeijingDateTime::from_iso_date_ext(*b"  2026-07-11").unwrap();
+        assert_eq!(dt.ymd(), (2026, 7, 11));
+    }
+
+    #[test]
+    fn test_from_iso_date_ext_invalid() {
+        assert_eq!(BeijingDateTime::from_iso_date_ext::<4>(*b"abcd"), None);
+        assert_eq!(BeijingDateTime::from_iso_date_ext(*b"2026-13-11"), None);
+        assert_eq!(BeijingDateTime::from_iso_date_ext(*b"2026-07-00"), None);
+        assert_eq!(BeijingDateTime::from_iso_date_ext(*b"2026-07-1x"), None);
+    }
+
+    #[test]
+    fn test_iso_ext_roundtrip() {
+        // to_iso_date_ext 的输出应能被 from_iso_date_ext 解析回来
+        let original = BeijingDateTime::from_ymd(2026, 7, 11);
+        let bytes = original.to_iso_date_ext::<10>().unwrap();
+        let back = BeijingDateTime::from_iso_date_ext(bytes).unwrap();
+        assert_eq!(back.ymd(), original.ymd());
+    }
+
+    // ------------------------------------------------------------
+    // const 上下文能力（本库核心卖点）
+    // ------------------------------------------------------------
+
+    #[test]
+    fn test_const_string_conversion() {
+        const DT: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11);
+        const COMPACT: Option<[u8; 8]> = DT.to_compact_date();
+        const ISO: Option<[u8; 10]> = DT.to_iso_date();
+        const EXT: Option<[u8; 10]> = DT.to_iso_date_ext::<10>();
+        const BACK: Option<BeijingDateTime> = BeijingDateTime::from_compact_date(*b"20260711");
+        const BACK_EXT: Option<BeijingDateTime> = BeijingDateTime::from_iso_date_ext(*b"2026-07-11");
+        // 以上全部在 const 上下文求值即为「可 const」的证明；字节比较留到运行时
+        assert_eq!(COMPACT, Some(*b"20260711"));
+        assert_eq!(ISO, Some(*b"2026-07-11"));
+        assert_eq!(EXT, Some(*b"2026-07-11"));
+        assert_eq!(BACK.map(|d| d.ymd()), Some((2026, 7, 11)));
+        assert_eq!(BACK_EXT.map(|d| d.ymd()), Some((2026, 7, 11)));
     }
 }

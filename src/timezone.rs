@@ -181,5 +181,65 @@ mod tests {
         assert_eq!(Timezone::LONDON, Timezone::UTC);
     }
 
- 
+    #[test]
+    fn test_all_zones_hours() {
+        // 整点时区：偏移 = 小时 × 3_600_000
+        let h = |hours: i64| hours * 3_600_000;
+        let cases = [
+            (Timezone::BEIJING, h(8)),
+            (Timezone::TOKYO, h(9)),
+            (Timezone::SEOUL, h(9)),
+            (Timezone::SINGAPORE, h(8)),
+            (Timezone::HONGKONG, h(8)),
+            (Timezone::DUBAI, h(4)),
+            (Timezone::BANGKOK, h(7)),
+            (Timezone::JAKARTA, h(7)),
+            (Timezone::LONDON, h(0)),
+            (Timezone::PARIS, h(1)),
+            (Timezone::BERLIN, h(1)),
+            (Timezone::ROME, h(1)),
+            (Timezone::MADRID, h(1)),
+            (Timezone::ATHENS, h(2)),
+            (Timezone::MOSCOW, h(3)),
+            (Timezone::ISTANBUL, h(3)),
+            (Timezone::KYIV, h(2)),
+            (Timezone::NEWYORK, h(-5)),
+            (Timezone::LOSANGELES, h(-8)),
+            (Timezone::CHICAGO, h(-6)),
+            (Timezone::DENVER, h(-7)),
+            (Timezone::VANCOUVER, h(-8)),
+            (Timezone::TORONTO, h(-5)),
+            (Timezone::MEXICOCITY, h(-6)),
+            (Timezone::SAOPAULO, h(-3)),
+            (Timezone::BUENOSAIRES, h(-3)),
+            (Timezone::SYDNEY, h(10)),
+            (Timezone::MELBOURNE, h(10)),
+            (Timezone::AUCKLAND, h(12)),
+            (Timezone::FIJI, h(12)),
+            (Timezone::PERTH, h(8)),
+            (Timezone::CAIRO, h(2)),
+            (Timezone::JOHANNESBURG, h(2)),
+            (Timezone::LAGOS, h(1)),
+            (Timezone::NAIROBI, h(3)),
+            (Timezone::UTC, h(0)),
+        ];
+        for (got, expected) in cases {
+            assert_eq!(got, expected);
+        }
+    }
+
+    #[test]
+    fn test_half_hour_zones() {
+        // 半小时时区的偏移：时区定义按"当地标准时"固定偏移（不含夏令时）
+        assert_eq!(Timezone::INDIA, 5 * 3_600_000 + 30 * 60_000);   // +05:30
+        assert_eq!(Timezone::TEHRAN, 3 * 3_600_000 + 30 * 60_000);  // +03:30
+    }
+
+    #[test]
+    fn test_const_timezone() {
+        const BJ: i64 = Timezone::BEIJING;
+        const OFFSET: i64 = super::super::BEIJING_OFFSET_MS;
+        assert_eq!(BJ, 8 * 3_600_000);
+        assert_eq!(OFFSET, BJ);
+    }
 }

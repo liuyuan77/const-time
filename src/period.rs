@@ -222,4 +222,41 @@ mod tests {
         let total: Period = periods.into_iter().sum();
         assert_eq!(total.as_months(), 6);
     }
+
+    #[test]
+    fn test_year_month_fields() {
+        // year() = as_years()，month() = 0-based 余数
+        let p = Period::from_years(2).m(7); // 2 年 7 个月 = 31 个月
+        assert_eq!(p.year(), 2);
+        assert_eq!(p.month(), 7);
+
+        let p = Period::from_months(13);
+        assert_eq!(p.year(), 1);
+        assert_eq!(p.month(), 1);
+
+        // 负数：-13 个月 → div_euclid → -2 年余 11 个月
+        let p = Period::from_months(-13);
+        assert_eq!(p.year(), -2);
+        assert_eq!(p.month(), 11);
+    }
+
+    #[test]
+    fn test_with_year_month() {
+        let p = Period::from_years(2).m(7);
+        // 改年份，保留月份
+        assert_eq!(p.with_year(5).as_months(), 5 * 12 + 7);
+        // 改月份，保留年份
+        assert_eq!(p.with_month(3).as_months(), 2 * 12 + 3);
+    }
+
+    #[test]
+    fn test_const_context() {
+        const P: Period = Period::from_years(2).m(7);
+        const YEARS: i64 = P.as_years();
+        const MONTHS: i64 = P.month();
+        const SUM: Period = P.add(Period::from_months(5));
+        assert_eq!(YEARS, 2);
+        assert_eq!(MONTHS, 7);
+        assert_eq!(SUM.as_months(), 36);
+    }
 }

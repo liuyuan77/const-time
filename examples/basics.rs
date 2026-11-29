@@ -1,0 +1,43 @@
+//! 基础用法：构造、读取、运算、格式化
+//!
+//! 运行：`cargo run --example basics`
+
+use const_time::{BeijingDateTime, Duration, Period, TimeRange};
+
+fn main() {
+    // 1) 三种构造方式
+    let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
+    println!("绝对时间:      {:?}", dt.ymd_hms());
+    println!("ISO 8601:      {}", dt.to_iso_string());
+    println!("日期:          {}", dt.to_date_string());
+    println!("时间:          {}", dt.to_time_string());
+
+    // from_period 接收「相对基准点 2000-03 的月数」，需先减去基准年月
+    let base = Period::from_years(2000).m(3);
+    let rel_months = Period::from_years(2026).m(7).sub(base);
+    let from_period = BeijingDateTime::from_period(rel_months).d(10).h(14);
+    println!("Period 构造:   {}", from_period.to_iso_string());
+
+    let from_dur = BeijingDateTime::from_duration(Duration::from_days(30).h(17));
+    println!("Duration 构造: {}", from_dur.to_iso_string());
+
+    // 2) 字段读取
+    println!("\n年/月/日:      {}/{}/{}", dt.year(), dt.month(), dt.day());
+    println!("时/分/秒/毫秒: {}:{}:{}.{}", dt.hour(), dt.minute(), dt.second(), dt.millis());
+
+    // 3) 精确时长偏移（物理单位，毫秒精确）
+    let later = dt.add(Duration::from_hours(5).min(30));
+    println!("\n+5h30m:        {}", later.to_iso_string());
+    println!("差值:          {} 小时", later.diff(dt).as_hours());
+
+    // 4) 历法偏移（粗略，月长不固定）
+    let next_month = dt + Period::from_months(1);
+    println!("+1 个月:       {}", next_month.to_iso_string());
+
+    // 5) 时间区间 [start, end)
+    let range = TimeRange::new(dt, dt.add(Duration::from_days(1)));
+    println!("\n区间:          {} ~ {}", range.start().to_iso_string(), range.end().to_iso_string());
+    println!("时长:          {} 小时", range.duration().as_hours());
+    println!("含起点:        {}", range.contains(dt));
+    println!("含终点:        {}", range.contains(dt.add(Duration::from_days(1))));
+}

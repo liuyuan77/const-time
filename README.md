@@ -49,6 +49,24 @@ assert!(r.contains(D));
 assert!(!r.contains(D.add(Duration::from_days(1))));
 ```
 
+## 可运行示例
+
+仓库 `examples/` 目录提供四个完整案例，直接运行即可看到输出：
+
+```bash
+cargo run --example basics        # 构造、读取、运算、区间
+cargo run --example const_magic   # 编译期计算（核心卖点，运行时零开销）
+cargo run --example timezones     # 时区转换、半小时时区、跨日换算
+cargo run --example dates_bytes   # const 字节日期、扩展年份、往返解析
+```
+
+- **basics**：三种构造方式、字段读取、精确/历法偏移、时间区间 `[start, end)`
+- **const_magic**：全 `const` 常量（提醒时间、季度推算、倒计时、时区转换、编译期日期字节）
+- **timezones**：北京 ↔ UTC ↔ 纽约 ↔ 印度(UTC+5:30) ↔ 东京，含跨日换算
+- **dates_bytes**：`YYYYMMDD` / `YYYY-MM-DD` / 扩展年份字节，含公元前负年与往返解析
+
+> 注意：`from_period` 的参数是「相对基准点 2000-03 的月数」，不是绝对年月。要构造绝对日期请用 `from_ymd(y, m, d)`，或先减去基准 `Period::from_years(2000).m(3)`。
+
 ## 类型一览
 
 | 类型 | 含义 | 内部表示 |

@@ -11,9 +11,11 @@
 //! 1. **绝对时间**：直接指定年月日时分秒毫秒
 //!    `BeijingDateTime::from_ymd(2026, 7, 11).h(1).min(1).s(1).ms(1)`
 //!
-//! 2. **粗略时间段**：用 `Period` 表达年月，再链式加日时
-//!    `BeijingDateTime::from_period(Period::from_years(2026).m(7))
-//!     .d(10).h(1).min(1).s(1).ms(1)`
+//! 2. **相对月数**：`from_period` 的参数是「相对基准点 2000-03 的月数」，
+//!    不是绝对年月；要表达绝对年月需先减去基准（或直接用法 1 的 `from_ymd`）：
+//!    `BeijingDateTime::from_period(
+//!        Period::from_years(2026).m(7).sub(Period::from_years(2000).m(3))
+//!     ).d(10).h(1)` 表示 2026-07-11 01:00
 //!
 //! 3. **精确时间段**：从指定时区的基准点（2000-03-01）起算的精确时长(物理时间单位)
 //!    `BeijingDateTime::from_duration(Duration::from_days(30).h(17).min(45).s(11).ms(200))`
@@ -964,5 +966,116 @@ mod tests {
         // 同类型调用恒等
         let utc2: UtcDateTime = utc.to_timezone();
         assert_eq!(utc2.ymd_hms(), utc.ymd_hms());
+    }
+
+    // ============================================================
+    // UNIX 时间测试
+    // ============================================================
+
+    #[test]
+    fn test_unix_epoch() {
+        // UNIX 纪元在北京时区 = 1970-01-01 08:00
+        let epoch_bj = BeijingDateTime::from_ymd(1970, 1, 1).h(8);
+        assert_eq!(epoch_bj.ymd_hms(), (1970, 1, 1, 8, 0, 0, 0));
+        // UNIX 纪元在 UTC = 1970-01-01 00:00
+        let epoch_utc = UtcDateTime::from_ymd(1970, 1, 1);
+        assert_eq!(epoch_utc.ymd_hms(), (1970, 1, 1, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn test_from_unix_duration() {
+        // UNIX +0 → 北京 1970-01-01 08:00
+        let dt = BeijingDateTime::from_unix_duration(Duration::zero());
+        assert_eq!(dt.ymd_hms(), (1970, 1, 1, 8, 0, 0, 0));
+        // UNIX +1 天 → 北京 1970-01-02 08:00
+        let dt = BeijingDateTime::from_unix_duration(Duration::from_days(1));
+        assert_eq!(dt.ymd_hms(), (1970, 1, 2, 8, 0, 0, 0));
+        // UTC +0 → 1970-01-01 00:00
+        let dt = UtcDateTime::from_unix_duration(Duration::zero());
+        assert_eq!(dt.ymd_hms(), (1970, 1, 1, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn test_to_unix_duration() {
+        let epoch_bj = BeijingDateTime::from_ymd(1970, 1, 1).h(8);
+        assert_eq!(epoch_bj.to_unix_duration(), Duration::zero());
+
+        let one_day_later = epoch_bj.add(Duration::from_days(1));
+        assert_eq!(one_day_later.to_unix_duration(), Duration::from_days(1));
+    }
+
+    #[test]
+    fn test_unix_roundtrip() {
+        let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
+        let unix = dt.to_unix_duration();
+        let back = BeijingDateTime::from_unix_duration(unix);
+        assert_eq!(back.ymd_hms(), dt.ymd_hms());
+    }
+
+    #[test]
+    fn test_unix_duration_to_internal() {
+        // 内部 Duration = UNIX 时长 + 纪元内部偏移
+        let one_day = Duration::from_days(1);
+        let internal = BeijingDateTime::unix_duration_to_internal(one_day);
+        let epoch_internal = BeijingDateTime::from_ymd(1970, 1, 1).h(8).as_duration();
+        assert_eq!(internal, epoch_internal.add(one_day));
+    }
+
+    #[test]
+    fn test_unix_const() {
+        const DT: BeijingDateTime = BeijingDateTime::from_unix_duration(Duration::from_days(1));
+        const UNIX: Duration = DT.to_unix_duration();
+        assert_eq!(DT.ymd_hms(), (1970, 1, 2, 8, 0, 0, 0));
+        assert_eq!(UNIX, Duration::from_days(1));
+    }
+
+    // ============================================================
+    // const 比较方法测试
+    // ============================================================
+
+    #[test]
+    fn test_const_compare() {
+        let d1 = BeijingDateTime::from_ymd(2026, 7, 11);
+        let d2 = BeijingDateTime::from_ymd(2026, 7, 12);
+        let d1_copy = BeijingDateTime::from_ymd(2026, 7, 11);
+
+        assert!(d1.lt(d2));
+        assert!(d1.le(d2));
+        assert!(d1.le(d1_copy));
+        assert!(d1.eq(d1_copy));
+        assert!(!d1.eq(d2));
+        assert!(!d2.lt(d1));
+        assert!(d2.le(d1) == false);
+    }
+
+    #[test]
+    fn test_const_compare_in_const() {
+        const A: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11);
+        const B: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 12);
+        const LT: bool = A.lt(B);
+        const EQ: bool = A.eq(A);
+        const LE: bool = A.le(A);
+        assert!(LT);
+        assert!(EQ);
+        assert!(LE);
+    }
+
+    // ============================================================
+    // now() 测试
+    // ============================================================
+
+    #[test]
+    fn test_now() {
+        let now = BeijingDateTime::now();
+        let (y, m, d) = now.ymd();
+        //  sanity check：年份落在合理区间、月日在合法范围
+        assert!(y >= 2020 && y <= 2100, "unexpected year {y}");
+        assert!((1..=12).contains(&m), "unexpected month {m}");
+        assert!((1..=31).contains(&d), "unexpected day {d}");
+
+        // now() 与 UNIX 换算自洽
+        let unix = now.to_unix_duration();
+        let back = BeijingDateTime::from_unix_duration(unix);
+        assert_eq!(back.as_duration(), now.as_duration());
     }
 }
