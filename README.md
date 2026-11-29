@@ -1,91 +1,93 @@
 # const-time
 
-零依赖、全 `const` 的日期时间库。
+A zero-dependency, `const`-first date and time library for Rust.
 
-和 `chrono`、`time` 这类库不同，`const-time` 从零设计，目标是**干净、快捷、可在编译期完成时间计算**：
+Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scratch to be **clean, fast, and usable at compile time**:
 
-- **零依赖**：只依赖 Rust 标准库，不引入 chrono / time / num-traits。
-- **全 const**：构造、字段读取、运算、格式化基本都是 `const fn`，可写进 `const` 常量。
-- **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
-- **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
-- **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（年月，粗略）各司其职，避免"一个月等于多少秒"的歧义。
+- **Zero dependencies:** only the Rust standard library; no `chrono`, `time`, or `num-traits`.
+- **Const-first:** construction, field access, arithmetic, and formatting are mostly `const fn`, so they can be used in `const` items.
+- **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
+- **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
+- **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (calendar months) have distinct roles, avoiding the ambiguity of "how many seconds is a month".
 
-## 安装
+[中文文档](readme_cn.md)
+
+## Installation
 
 ```toml
 [dependencies]
 const-time = "0.1"
 ```
 
-## 快速上手
+## Quick start
 
 ```rust
 use const_time::{BeijingDateTime, Duration, Period, Timezone, UtcDateTime};
 
-// 1) 绝对时间
+// 1) Absolute time
 let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
 assert_eq!(dt.ymd_hms(), (2026, 7, 11, 14, 30, 15, 500));
 assert_eq!(dt.to_iso_string(), "2026-07-11T14:30:15.500+08:00");
 
-// 2) 编译期常量
+// 2) Compile-time constants
 const D: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11);
 const LATER: BeijingDateTime = D.add(Duration::from_days(5));
 const DIFF: Duration = LATER.diff(D);
 assert_eq!(DIFF.as_days(), 5);
 
-// 3) 历法偏移（月长不固定，可能 ±3 天）
+// 3) Calendar offset (month lengths vary, so this may be off by ±3 days)
 let next = D + Period::from_months(3);
 assert_eq!(next.to_date_string(), "2026-10-11");
 
-// 4) 时区转换
+// 4) Timezone conversion
 let utc: UtcDateTime = dt.to_timezone();
-assert_eq!(utc.hour(), 6); // 北京 14:00 → UTC 06:00
+assert_eq!(utc.hour(), 6); // Beijing 14:00 → UTC 06:00
 assert_eq!(Timezone::BEIJING, 8 * 3600 * 1000);
 
-// 5) 区间 [start, end)
+// 5) Half-open interval [start, end)
 use const_time::TimeRange;
 let r = TimeRange::new(D, D.add(Duration::from_days(1)));
 assert!(r.contains(D));
 assert!(!r.contains(D.add(Duration::from_days(1))));
 ```
 
-## 可运行示例
+## Runnable examples
 
-仓库 `examples/` 目录提供四个完整案例，直接运行即可看到输出：
+The `examples/` directory contains four complete programs. Run them directly to see the output:
 
 ```bash
-cargo run --example basics        # 构造、读取、运算、区间
-cargo run --example const_magic   # 编译期计算（核心卖点，运行时零开销）
-cargo run --example timezones     # 时区转换、半小时时区、跨日换算
-cargo run --example dates_bytes   # const 字节日期、扩展年份、往返解析
+cargo run --example basics        # construction, field access, arithmetic, ranges
+cargo run --example const_magic   # compile-time computation (the core feature, zero runtime cost)
+cargo run --example timezones     # timezone conversion, half-hour zones, day rollover
+cargo run --example dates_bytes   # const byte dates, extended years, round-trip parsing
 ```
 
-- **basics**：三种构造方式、字段读取、精确/历法偏移、时间区间 `[start, end)`
-- **const_magic**：全 `const` 常量（提醒时间、季度推算、倒计时、时区转换、编译期日期字节）
-- **timezones**：北京 ↔ UTC ↔ 纽约 ↔ 印度(UTC+5:30) ↔ 东京，含跨日换算
-- **dates_bytes**：`YYYYMMDD` / `YYYY-MM-DD` / 扩展年份字节，含公元前负年与往返解析
+- **basics:** three construction styles, field access, exact/calendar offsets, and half-open ranges `[start, end)`
+- **const_magic:** `const` items for reminder times, quarter estimation, countdowns, timezone conversion, and compile-time date bytes
+- **timezones:** Beijing ↔ UTC ↔ New York ↔ India (UTC+5:30) ↔ Tokyo, including day rollover
+- **dates_bytes:** `YYYYMMDD` / `YYYY-MM-DD` / extended-year byte dates, including negative years (BC) and round-trip parsing
 
-> 注意：`from_period` 的参数是「相对基准点 2000-03 的月数」，不是绝对年月。要构造绝对日期请用 `from_ymd(y, m, d)`，或先减去基准 `Period::from_years(2000).m(3)`。
+> Note: the argument to `from_period` is "months relative to the `2000-03` epoch", not an absolute year and month. To construct an absolute date, use `from_ymd(y, m, d)`, or first subtract the epoch `Period::from_years(2000).m(3)`.
 
-## 类型一览
+## Type overview
 
-| 类型 | 含义 | 内部表示 |
+| Type | Meaning | Internal representation |
 | --- | --- | --- |
-| `DateTime<OFFSET>` | 时间点 | `Duration`（毫秒，相对 2000-03-01） |
-| `Duration` | 精确时长 | `i64` 毫秒 |
-| `Period` | 粗略时段 | `i64` 月数 |
-| `TimeRange<OFFSET>` | 左闭右开区间 | 两个 `DateTime` |
-| `Timezone` | 时区偏移常量 | `i64` 毫秒 |
+| `DateTime<OFFSET>` | point in time | `Duration` (milliseconds relative to `2000-03-01`) |
+| `Duration` | exact duration | `i64` milliseconds |
+| `Period` | calendar duration | `i64` months |
+| `TimeRange<OFFSET>` | half-open range | two `DateTime` values |
+| `Timezone` | timezone offset constants | `i64` milliseconds |
 
-常用别名：`BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`，以及 `BEIJING_OFFSET_MS`。
+Common aliases: `BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`, plus `BEIJING_OFFSET_MS`.
 
-## 设计约定
+## Design conventions
 
-- 构造与取值用全写：`from_ymd` / `from_millis` / `as_days`
-- 链式偏移用 SI 单位符号：`.d()` `.h()` `.min()` `.s()` `.ms()`，以及历法的 `.y()` `.m()`
-- 月份穿越按 400 年周期精确计算，含闰年规则；`cross()` 属"粗略"偏移，可能有 ±3 天误差
-- 支持 `+`/`-` 运算符重载、`Sum`、const 比较（`lt` / `le` / `eq`）
+- Constructors and accessors use full names: `from_ymd` / `from_millis` / `as_days`
+- Chained offsets use SI unit symbols: `.d()` `.h()` `.min()` `.s()` `.ms()`, and calendar `.y()` `.m()`
+- Month crossing is computed precisely over a 400-year cycle, including leap years; `cross()` is an approximate offset and may be off by ±3 days
+- Supports `+` / `-` operator overloading, `Sum`, and const comparisons (`lt` / `le` / `eq`)
 
-## 许可
+## License
 
 MIT
