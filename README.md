@@ -2,6 +2,8 @@
 
 A zero-dependency, `const`-first date and time library for Rust.
 
+It is production-ready: zero dependencies, a small auditable codebase, and deterministic `const` arithmetic.
+
 Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scratch around a **clean, concise, and idiomatic Rust codebase**:
 
 - **Small and readable:** a compact total implementation with straightforward modules, easy to read, audit, and embed.
