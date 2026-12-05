@@ -1,5 +1,7 @@
 # const-time
 
+[![crates.io](https://img.shields.io/crates/v/const-time.svg)](https://crates.io/crates/const-time) [![docs.rs](https://docs.rs/const-time/badge.svg)](https://docs.rs/const-time) [![license](https://img.shields.io/crates/l/const-time.svg)](https://github.com/liuyuan77/const-time/blob/master/LICENSE)
+
 A zero-dependency, `const`-first date and time library for Rust.
 
 It is production-ready: zero dependencies, a small auditable codebase, and deterministic `const` arithmetic.
@@ -15,6 +17,25 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
+
+## Why const-time
+
+Dates, arithmetic, and timezone conversion can all be computed at **compile time** and stored in `const` items — zero runtime cost, zero dependencies:
+
+```rust
+use const_time::{BeijingDateTime, Duration, Period};
+
+const DT: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+assert_eq!(DT.ymd_hms(), (2026, 7, 11, 14, 30, 0, 0));
+
+const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
+assert_eq!(NEXT.to_date_string(), "2026-10-11");
+
+const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
+assert_eq!(LATER.hour(), 19);
+```
+
+Run the full showcase with `cargo run --example const_magic` (reminders, quarter estimates, countdowns, timezone conversion, compile-time date bytes).
 
 [中文文档](readme_cn.md)
 
@@ -71,13 +92,13 @@ The `examples/` directory contains four complete programs. Run them directly to 
 
 ```bash
 cargo run --example basics        # construction, field access, arithmetic, ranges
-cargo run --example const_magic   # compile-time computation (the core feature, zero runtime cost)
+cargo run --example const_magic   # START HERE: compile-time computation, zero runtime cost
 cargo run --example timezones     # timezone conversion, half-hour zones, day rollover
 cargo run --example dates_bytes   # const byte dates, extended years, round-trip parsing
 ```
 
 - **basics:** three construction styles, field access, exact/calendar offsets, and half-open ranges `[start, end)`
-- **const_magic:** `const` items for reminder times, quarter estimation, countdowns, timezone conversion, and compile-time date bytes
+- **const_magic (start here):** `const` items for reminder times, quarter estimation, countdowns, timezone conversion, and compile-time date bytes
 - **timezones:** Beijing ↔ UTC ↔ New York ↔ India (UTC+5:30) ↔ Tokyo, including day rollover
 - **dates_bytes:** `YYYYMMDD` / `YYYY-MM-DD` / extended-year byte dates, including negative years (BC) and round-trip parsing
 

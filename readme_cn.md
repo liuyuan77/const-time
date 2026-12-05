@@ -1,5 +1,7 @@
 # const-time
 
+[![crates.io](https://img.shields.io/crates/v/const-time.svg)](https://crates.io/crates/const-time) [![docs.rs](https://docs.rs/const-time/badge.svg)](https://docs.rs/const-time) [![license](https://img.shields.io/crates/l/const-time.svg)](https://github.com/liuyuan77/const-time/blob/master/LICENSE)
+
 零依赖、全 `const` 的日期时间库。
 
 目前已具备生产级使用条件：零依赖、代码量小且易于审计，const 计算行为确定。
@@ -15,6 +17,25 @@
 - **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
+
+## 核心卖点：编译期算完，运行时零开销
+
+日期构造、运算与时区转换都可在**编译期**完成，直接写进 `const` 常量：
+
+```rust
+use const_time::{BeijingDateTime, Duration, Period};
+
+const DT: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+assert_eq!(DT.ymd_hms(), (2026, 7, 11, 14, 30, 0, 0));
+
+const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
+assert_eq!(NEXT.to_date_string(), "2026-10-11");
+
+const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
+assert_eq!(LATER.hour(), 19);
+```
+
+完整演示见 `cargo run --example const_magic`：提醒时间、季度推算、倒计时、时区转换、编译期日期字节。
 
 ## 统一基准点
 
@@ -69,13 +90,13 @@ assert!(!r.contains(D.add(Duration::from_days(1))));
 
 ```bash
 cargo run --example basics        # 构造、读取、运算、区间
-cargo run --example const_magic   # 编译期计算（核心卖点，运行时零开销）
+cargo run --example const_magic   # 先看这个：编译期计算，运行时零开销
 cargo run --example timezones     # 时区转换、半小时时区、跨日换算
 cargo run --example dates_bytes   # const 字节日期、扩展年份、往返解析
 ```
 
 - **basics**：三种构造方式、字段读取、精确/历法偏移、时间区间 `[start, end)`
-- **const_magic**：全 `const` 常量（提醒时间、季度推算、倒计时、时区转换、编译期日期字节）
+- **const_magic（先看这个）**：全 `const` 常量（提醒时间、季度推算、倒计时、时区转换、编译期日期字节）
 - **timezones**：北京 ↔ UTC ↔ 纽约 ↔ 印度(UTC+5:30) ↔ 东京，含跨日换算
 - **dates_bytes**：`YYYYMMDD` / `YYYY-MM-DD` / 扩展年份字节，含公元前负年与往返解析
 
