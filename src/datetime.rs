@@ -112,6 +112,38 @@ pub struct DateTime<const OFFSET_MS: i64> {
 pub type BeijingDateTime = DateTime<{ Timezone::BEIJING }>;
 pub type UtcDateTime     = DateTime<{ Timezone::UTC }>;
 
+// ============================================================
+// Win32 时钟（no_std + Windows 下仅供 now() 使用，零依赖）
+// ============================================================
+
+#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
+#[allow(unsafe_code)]
+mod win32_clock {
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut FileTime);
+    }
+
+    /// 返回 Unix 纪元以来的毫秒数（UTC）
+    ///
+    /// FILETIME 是 1601-01-01 起算的 100ns 间隔数，减去 1601→1970 的
+    /// 11,644,473,600 秒后得到 Unix 毫秒。
+    pub(crate) fn unix_millis() -> i64 {
+        let mut ft = FileTime { low: 0, high: 0 };
+        unsafe { GetSystemTimePreciseAsFileTime(&mut ft) }
+        let ticks = ((ft.high as u64) << 32) | ft.low as u64;
+        const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+        (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
+    }
+}
+
 impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// Unix 纪元：UTC 1970-01-01 00:00:00
@@ -176,7 +208,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         };
 
         #[cfg(all(not(feature = "std"), feature = "win32"))]
-        let unix_ms = crate::win32_clock::unix_millis();
+        let unix_ms = win32_clock::unix_millis();
 
         Self::from_unix_duration(Duration::from_millis(unix_ms))
     }

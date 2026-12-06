@@ -87,36 +87,8 @@ pub use timezone::Timezone;
 pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
 
 // ============================================================
-// no_std 下的 Win32 时钟（零依赖，仅 Win32 API）
+// feature / 目标平台校验
 // ============================================================
 
 #[cfg(all(not(feature = "std"), feature = "win32", not(target_os = "windows")))]
 compile_error!("`win32` feature 仅支持 Windows 目标；非 Windows 平台请使用默认 `std` feature");
-
-#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
-#[allow(unsafe_code)]
-mod win32_clock {
-    #[repr(C)]
-    #[derive(Copy, Clone)]
-    struct FileTime {
-        low: u32,
-        high: u32,
-    }
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut FileTime);
-    }
-
-    /// 返回 Unix 纪元以来的毫秒数（UTC）
-    ///
-    /// FILETIME 是 1601-01-01 起算的 100ns 间隔数，减去 1601→1970 的
-    /// 11,644,473,600 秒后得到 Unix 毫秒。
-    pub(crate) fn unix_millis() -> i64 {
-        let mut ft = FileTime { low: 0, high: 0 };
-        unsafe { GetSystemTimePreciseAsFileTime(&mut ft) }
-        let ticks = ((ft.high as u64) << 32) | ft.low as u64;
-        const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-        (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
-    }
-}
