@@ -45,14 +45,33 @@ Both `from_duration()` and `from_period()` are measured from the same epoch: **`
 
 ## 1.0 scope
 
-The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` — and their constructors, arithmetic, and timezone conversion are covered by the 1.0 stability commitment. The string conversion helpers in `src/datetime_string.rs` (`to_iso_string()`, `to_date_string()`, `from_*_date()`, etc.) are functional and tested, but are **not yet covered by the 1.0 API stability guarantee**; their details may be adjusted in future releases. This does not affect current usage.
+The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` — and their constructors, arithmetic, and timezone conversion are covered by the 1.0 stability commitment. The string/byte conversion helpers (`to_iso_string()`, `to_date_string()` in `src/datetime.rs`; `to_iso_date()`, `from_compact_date()` etc. in `src/datetime_string.rs`) are functional and tested, but are **not yet covered by the 1.0 API stability guarantee**; their details may be adjusted in future releases. This does not affect current usage. Under `no_std`, the `String`-based helpers are not implemented at all (see Cargo features below).
 
 ## Installation
 
 ```toml
 [dependencies]
-const-time = "1.0"
+const-time = "1.1"
 ```
+
+## Cargo features / no_std
+
+The crate is `no_std` at its core. Only two things depend on the standard library — `now()` and `String` formatting — and both are gated behind `std`:
+
+| Feature | Default | Effect |
+| --- | --- | --- |
+| `std` | ✅ | `now()` via `SystemTime` + `String` formatting APIs (the 1.0 status quo) |
+| `win32` | ❌ | Win32 platform optimization: on Windows + `no_std`, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps) |
+
+```toml
+# Pure no_std — core only; this is the "no wall-clock, no String" build
+const-time = { version = "1.1", default-features = false }
+
+# no_std + now() on Windows (zero-dependency Win32 FFI)
+const-time = { version = "1.1", default-features = false, features = ["win32"] }
+```
+
+In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). `std` takes priority over `win32` when both are enabled.
 
 ## Quick start
 

@@ -43,14 +43,33 @@ assert_eq!(LATER.hour(), 19);
 
 ## 1.0 范围
 
-核心类型 `DateTime`、`Duration`、`Period`、`TimeRange`、`Timezone` 及其构造、运算、时区转换纳入 1.0 稳定性承诺。`src/datetime_string.rs` 中的字符串转换/解析扩展（`to_iso_string()`、`to_date_string()`、`from_*_date()` 等）功能可用且已测试，但**暂不纳入 1.0 API 稳定性承诺**，后续版本可能调整细节；这不影响当前使用。
+核心类型 `DateTime`、`Duration`、`Period`、`TimeRange`、`Timezone` 及其构造、运算、时区转换纳入 1.0 稳定性承诺。字符串/字节转换扩展（`src/datetime.rs` 中的 `to_iso_string()`、`to_date_string()`；`src/datetime_string.rs` 中的 `to_iso_date()`、`from_compact_date()` 等）功能可用且已测试，但**暂不纳入 1.0 API 稳定性承诺**，后续版本可能调整细节；这不影响当前使用。no_std 下 `String` 版方法完全不实现（见下方 Cargo features）。
 
 ## 安装
 
 ```toml
 [dependencies]
-const-time = "1.0"
+const-time = "1.1"
 ```
+
+## Cargo features / no_std
+
+本库核心是 `no_std` 的。只有两处依赖标准库——`now()` 和 `String` 格式化，均由 `std` feature 统一隔离：
+
+| Feature | 默认 | 作用 |
+| --- | --- | --- |
+| `std` | ✅ | `now()` 走 `SystemTime`，并提供 `String` 格式化 API（1.0 现状） |
+| `win32` | ❌ | Win32 平台优化：在 Windows + no_std 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖） |
+
+```toml
+# 纯 no_std：只有 core，即「无当前时间、无 String」版本
+const-time = { version = "1.1", default-features = false }
+
+# no_std + Windows 下取当前时间（零依赖 Win32 FFI）
+const-time = { version = "1.1", default-features = false, features = ["win32"] }
+```
+
+纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。`std` 与 `win32` 同时开启时，`std` 优先。
 
 ## 快速上手
 

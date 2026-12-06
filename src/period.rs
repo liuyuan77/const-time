@@ -4,7 +4,7 @@
 
 //! 历法时段（Period）
 
-use std::ops::{Add, Sub, Mul, Div, Neg};
+use core::ops::{Add, Sub, Mul, Div, Neg};
 
 // ===== 常量 =====
 const MONTHS_PER_YEAR: i64 = 12;
@@ -131,13 +131,13 @@ impl Div<i64> for Period {
     }
 }
 
-impl std::iter::Sum for Period {
+impl core::iter::Sum for Period {
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Period::zero(), |acc, p| acc + p)
     }
 }
 
-impl<'a> std::iter::Sum<&'a Period> for Period {
+impl<'a> core::iter::Sum<&'a Period> for Period {
     fn sum<I: Iterator<Item = &'a Period>>(iter: I) -> Self {
         iter.fold(Period::zero(), |acc, p| acc + *p)
     }

@@ -4,7 +4,7 @@
 
 use super::datetime::DateTime;
 use super::duration::Duration;
-use std::ops::Range;
+use core::ops::Range;
 use super::Timezone;
 
 // ============================================================

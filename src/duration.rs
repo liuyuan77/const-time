@@ -11,7 +11,7 @@
 //! - 链式操作方法使用 SI 单位符号：`.ms()`, `.s()`, `.min()`, `.h()`, `.d()`
 //!
 
-use std::ops::{Add, Sub, Mul, Div, Neg, AddAssign, SubAssign};
+use core::ops::{Add, Sub, Mul, Div, Neg, AddAssign, SubAssign};
 
 // ===== 公开常量（无方法支持，供外部使用）=====
 
@@ -186,13 +186,13 @@ impl SubAssign<Duration> for Duration {
     }
 }
 
-impl std::iter::Sum for Duration {
+impl core::iter::Sum for Duration {
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Duration::zero(), |acc, d| acc.add(d))
     }
 }
 
-impl<'a> std::iter::Sum<&'a Duration> for Duration {
+impl<'a> core::iter::Sum<&'a Duration> for Duration {
     fn sum<I: Iterator<Item = &'a Duration>>(iter: I) -> Self {
         iter.fold(Duration::zero(), |acc, d| acc.add(*d))
     }
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(d.millis(), 500);
         
         // 正常情况
-        let d = Duration::from_millis(3661_500);
+        let d = Duration::from_millis(3_661_500);
         assert_eq!(d.hour(), 1);
         assert_eq!(d.minute(), 1);
         assert_eq!(d.second(), 1);

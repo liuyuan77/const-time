@@ -49,7 +49,7 @@
 //! |      | `lt()`, `le()`, `eq()` | const 比较 |
 //! |      | `+` / `-` | 运算符重载（Duration / Period） |
 
-use std::ops::{Add, Sub};
+use core::ops::{Add, Sub};
 use super::{Duration, Period, Timezone};
 
 // ============================================================
@@ -163,10 +163,22 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     /// 获取当前时间
+    ///
+    /// 需要 `std` feature（默认开启），或在 no_std + Windows 下开启 `win32` feature。
+    /// 纯 no_std（两者都未开启）下不提供此方法。
+    #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]
     pub fn now() -> DateTime<OFFSET_MS> {
-        let now = std::time::SystemTime::now();
-        let dur = now.duration_since(std::time::UNIX_EPOCH).unwrap();
-        Self::UNIX_EPOCH + Duration::from_millis(dur.as_millis() as i64)
+        #[cfg(feature = "std")]
+        let unix_ms = {
+            let now = std::time::SystemTime::now();
+            let dur = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+            dur.as_millis() as i64
+        };
+
+        #[cfg(all(not(feature = "std"), feature = "win32"))]
+        let unix_ms = crate::win32_clock::unix_millis();
+
+        Self::from_unix_duration(Duration::from_millis(unix_ms))
     }
 
     //从UNIX时间构建
@@ -462,7 +474,8 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     // ============================================================
-    // 字符串格式化
+    // 字符串格式化（仅 std feature；no_std 下完全不实现，请用
+    // datetime_string.rs 中的 to_iso_date() 等字节数组 API）
     // ============================================================
 
     /// 格式化为 ISO 8601 字符串（带时区偏移后缀）
@@ -471,6 +484,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// - `Timezone::UTC`     → `+00:00`
     /// - `Timezone::NEWYORK` → `-05:00`
     /// - `Timezone::INDIA`   → `+05:30`
+    #[cfg(feature = "std")]
     pub fn to_iso_string(&self) -> String {
         let (y, m, d, h, min, s, ms) = self.ymd_hms();
 
@@ -487,6 +501,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// 格式化为日期字符串
     ///
     /// 格式：`YYYY-MM-DD`
+    #[cfg(feature = "std")]
     pub fn to_date_string(&self) -> String {
         let (y, m, d) = self.ymd();
         format!("{:04}-{:02}-{:02}", y, m, d)
@@ -495,6 +510,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// 格式化为时间字符串
     ///
     /// 格式：`hh:mm:ss.sss`
+    #[cfg(feature = "std")]
     pub fn to_time_string(&self) -> String {
         format!("{:02}:{:02}:{:02}.{:03}", self.hour(), self.minute(), self.second(), self.millis())
     }
@@ -859,36 +875,42 @@ mod tests {
     // 字符串格式化测试
     // ============================================================
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_iso_string() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
         assert_eq!(dt.to_iso_string(), "2026-07-11T14:30:15.500+08:00");
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_iso_string_utc() {
         let dt = UtcDateTime::from_ymd(2026, 7, 11).h(6).min(30).s(15).ms(500);
         assert_eq!(dt.to_iso_string(), "2026-07-11T06:30:15.500+00:00");
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_iso_string_india() {
         let dt = DateTime::<{ Timezone::INDIA }>::from_ymd(2026, 7, 11).h(12);
         assert_eq!(dt.to_iso_string(), "2026-07-11T12:00:00.000+05:30");
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_iso_string_newyork() {
         let dt = DateTime::<{ Timezone::NEWYORK }>::from_ymd(2026, 7, 11).h(1).min(30);
         assert_eq!(dt.to_iso_string(), "2026-07-11T01:30:00.000-05:00");
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_date_string() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11);
         assert_eq!(dt.to_date_string(), "2026-07-11");
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn test_to_time_string() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
@@ -1058,7 +1080,7 @@ mod tests {
         assert!(d1.eq(d1_copy));
         assert!(!d1.eq(d2));
         assert!(!d2.lt(d1));
-        assert!(d2.le(d1) == false);
+        assert!(!d2.le(d1));
     }
 
     #[test]
@@ -1068,21 +1090,24 @@ mod tests {
         const LT: bool = A.lt(B);
         const EQ: bool = A.eq(A);
         const LE: bool = A.le(A);
-        assert!(LT);
-        assert!(EQ);
-        assert!(LE);
+        const _: () = {
+            assert!(LT);
+            assert!(EQ);
+            assert!(LE);
+        };
     }
 
     // ============================================================
     // now() 测试
     // ============================================================
 
+    #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]
     #[test]
     fn test_now() {
         let now = BeijingDateTime::now();
         let (y, m, d) = now.ymd();
         //  sanity check：年份落在合理区间、月日在合法范围
-        assert!(y >= 2020 && y <= 2100, "unexpected year {y}");
+        assert!((2020..=2100).contains(&y), "unexpected year {y}");
         assert!((1..=12).contains(&m), "unexpected month {m}");
         assert!((1..=31).contains(&d), "unexpected day {d}");
 
