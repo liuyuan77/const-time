@@ -62,7 +62,7 @@ The crate is `no_std` at its core. Only two things depend on the standard librar
 | --- | --- | --- |
 | `std` | ✅ | `now()` via `SystemTime` + `String` formatting APIs (the 1.0 status quo) |
 | `win32` | ❌ | Win32 platform optimization: on Windows + `no_std`, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps) |
-| `tz-beijing` | ✅ | Default timezone = Beijing (UTC+8); `DefaultDateTime` / `DefaultTimeRange` use it |
+| `tz-beijing` | ✅ | Default timezone = Beijing (UTC+8) for the `Default*` aliases only; the library itself still uses the timezone generic parameter |
 | `tz-utc` | ❌ | Default timezone = UTC; takes priority when both `tz-*` features are enabled |
 
 ```toml
@@ -139,7 +139,9 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 
 Common aliases: `BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`, plus `BEIJING_OFFSET_MS`.
 
-**Default timezone:** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` follow the selected default timezone. They resolve to Beijing (UTC+8) by default (`tz-beijing`), or to UTC when the `tz-utc` feature is enabled. Both aliases are available in every feature combination, including pure `no_std`. The timezone constant is also exposed on `Timezone::DEFAULT` (equal to `DEFAULT_OFFSET_MS`) for downstream code that needs the raw offset.
+**Core model — local time, not a fixed zone:** `DateTime<const OFFSET_MS: i64>` stores the local-time reading of the zone named by its const generic parameter; the library does not bind to any specific timezone. Any zone is expressed directly as `DateTime<{ Timezone::XXX }>` and is unaffected by features.
+
+**Default timezone (a convenience alias):** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` / `Timezone::DEFAULT` select one timezone as the default — Beijing (UTC+8) with `tz-beijing`, or UTC with `tz-utc`. This only picks the zone for the `Default*` aliases; it does not change the core model above. All are available in every feature combination, including pure `no_std`.
 
 ```rust
 use const_time::{Timezone, DEFAULT_OFFSET_MS, DefaultDateTime};

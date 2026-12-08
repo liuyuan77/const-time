@@ -6,8 +6,9 @@
 8 个修改文件 + 2 个新增文件（含本清单）。以下 diff 记录 no_std 改造本身；随后版本号升至 1.1.0，README / lib.rs 中的版本引用同步更新为 1.1。逐文件列出完整 diff，方便逐个核对。
 
 > 1.2.0 增补：新增 `tz-beijing`（默认）/ `tz-utc` 两个时区 feature，导出 `Timezone::DEFAULT`、
-> `DEFAULT_OFFSET_MS`、`DefaultDateTime`、`DefaultTimeRange`。默认时区固定北京时间，`tz-utc`
-> 用于切换且优先；详见「1.2.0 默认时区 feature」一节。
+> `DEFAULT_OFFSET_MS`、`DefaultDateTime`、`DefaultTimeRange`。库本身固定的是泛型参数指定时区的
+> 当地时间，不绑定具体时区；这些 `Default*` 只是「默认时区」便利别名，默认取北京时间，`tz-utc`
+> 可切换且优先；详见「1.2.0 默认时区 feature」一节。
 
 ---
 
@@ -585,7 +586,7 @@ index a3cbf74..c50ad62 100644
 
 ## 1.2.0 默认时区 feature
 
-相对 1.1.0 的增量改动（基于 a11 专项「默认时区常量」讨论定案：默认固定北京时间、经 Cargo feature 开关导入、在既有别名体系中加入 `DefaultDateTime`）：
+相对 1.1.0 的增量改动（基于 a11 专项「默认时区常量」讨论定案：库固定的是泛型参数指定时区的当地时间、不绑定具体时区；新增一个「默认时区」便利常量，默认取北京时间、经 Cargo feature 开关切换，并在既有别名体系中加入 `DefaultDateTime`）：
 
 **`Cargo.toml`**
 - `default = ["std", "tz-beijing"]`

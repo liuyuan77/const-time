@@ -111,7 +111,8 @@ pub struct DateTime<const OFFSET_MS: i64> {
 #[allow(dead_code)]
 pub type BeijingDateTime = DateTime<{ Timezone::BEIJING }>;
 pub type UtcDateTime     = DateTime<{ Timezone::UTC }>;
-/// 默认时区的时间点：默认北京时间（UTC+8），开启 `tz-utc` 时为 UTC
+/// 默认时区下的当地时间：默认取北京时间（UTC+8），开启 `tz-utc` 时取 UTC。
+/// 时区仍由 const 泛型参数确定，本别名只是选中默认时区；任意时区用 `DateTime<{ Timezone::XXX }>` 表达。
 pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;
 
 // ============================================================

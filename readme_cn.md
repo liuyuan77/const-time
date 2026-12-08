@@ -60,8 +60,8 @@ const-time = "1.2"
 | --- | --- | --- |
 | `std` | ✅ | `now()` 走 `SystemTime`，并提供 `String` 格式化 API（1.0 现状） |
 | `win32` | ❌ | Win32 平台优化：在 Windows + no_std 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖） |
-| `tz-beijing` | ✅ | 默认时区为北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向它 |
-| `tz-utc` | ❌ | 默认时区改为 UTC；与 `tz-beijing` 同时开启时本项优先 |
+| `tz-beijing` | ✅ | 仅让 `Default*` 别名的默认时区取北京时间（UTC+8）；库本身仍用时区泛型参数 |
+| `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同时开启时本项优先 |
 
 ```toml
 # 纯 no_std：只有 core，即「无当前时间、无 String」版本
@@ -137,7 +137,9 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 
 常用别名：`BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`，以及 `BEIJING_OFFSET_MS`。
 
-**默认时区：** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` 随所选默认时区变化。默认（`tz-beijing`）指向北京时间（UTC+8）；开启 `tz-utc` feature 后指向 UTC。`tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。三个别名在所有 feature 组合下都可用，包括纯 `no_std`。时区常量同时暴露在 `Timezone::DEFAULT`（等于 `DEFAULT_OFFSET_MS`），外部程序可直接取用毫秒偏移。
+**核心模型是当地时间，不绑定具体时区：** `DateTime<const OFFSET_MS: i64>` 内部存的是泛型参数 `OFFSET_MS` 指定时区的本地读数，库本身不固定到任何具体时区。任意时区都用 `DateTime<{ Timezone::XXX }>` 直接表达，不受 feature 影响。
+
+**默认时区（便利别名）：** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` / `Timezone::DEFAULT` 只是选中一个「默认时区」：默认（`tz-beijing`）取北京时间（UTC+8），开启 `tz-utc` 后取 UTC，`tz-utc` 与 `tz-beijing` 同时开启时 `tz-utc` 优先。它仅决定这些 `Default*` 别名的时区，不改变上面的核心模型。全部别名在所有 feature 组合下都可用，包括纯 `no_std`；外部程序可用 `Timezone::DEFAULT`（等于 `DEFAULT_OFFSET_MS`）直接取毫秒偏移。
 
 ```rust
 use const_time::{Timezone, DEFAULT_OFFSET_MS, DefaultDateTime};

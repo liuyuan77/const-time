@@ -154,11 +154,12 @@ impl Timezone {
 
     // ----- 默认时区 -----
 
-    /// 默认时区偏移（毫秒）。默认北京时间（UTC+8），开启 `tz-utc` feature 时为 UTC。
+    /// 默认时区偏移（毫秒）。默认取北京时间（UTC+8），开启 `tz-utc` feature 时取 UTC。
     /// `DEFAULT_OFFSET_MS`、`DefaultDateTime`、`DefaultTimeRange` 均以此为准。
+    /// 只表示「默认时区」这一便利选择；库本身支持任意时区，不绑定具体时区。
     #[cfg(not(feature = "tz-utc"))]
     pub const DEFAULT: i64 = Self::BEIJING;
-    /// 默认时区偏移（毫秒）。`tz-utc` feature 下为 UTC。
+    /// 默认时区偏移（毫秒）。`tz-utc` feature 下取 UTC。
     #[cfg(feature = "tz-utc")]
     pub const DEFAULT: i64 = Self::UTC;
 

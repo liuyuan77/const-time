@@ -13,8 +13,8 @@
 //! - 符合 Rust 习惯：const 泛型、运算符重载、常见 trait 约定；不依赖宏或特殊抽象
 //! - 只依赖 Rust 标准库，无 chrono / time 等第三方依赖
 //! - 所有构造、字段读写、运算均为 `const fn`，可在 `const` 上下文中使用
-//! - 时区作为 const 泛型参数 `DateTime<const OFFSET_MS: i64>`，编译期保证时区正确
-//! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（当地时区）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
+//! - **固定当地时间语义，不绑定具体时区**：`DateTime<const OFFSET_MS: i64>` 内部存的是 `OFFSET_MS` 指定时区的本地读数，时区由 const 泛型参数确定，编译期保证正确；`Timezone::*` 提供常用偏移常量，任意时区都可直接用该泛型参数表达
+//! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（该泛型参数对应时区的当地时间）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
 //!
 //! # Cargo features
 //!
@@ -22,8 +22,11 @@
 //! | --- | --- | --- |
 //! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
 //! | `win32` | ❌ | Win32 平台优化：仅 no_std + Windows 下生效，用 `GetSystemTimePreciseAsFileTime` 替换时钟实现 |
-//! | `tz-beijing` | ✅ | 默认时区选北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向它 |
-//! | `tz-utc` | ❌ | 默认时区改选 UTC；与 `tz-beijing` 同开时本项优先 |
+//! | `tz-beijing` | ✅ | 默认时区取北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向该时区 |
+//! | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同开时本项优先 |
+//!
+//! 这两个 feature 只决定「默认时区」这一便利别名的取值，**不改变库的核心模型**：库本身固定的是
+//! 「泛型参数指定时区的当地时间」，任意时区通过 `DateTime<{ Timezone::XXX }>` 直接表达，不受 feature 影响。
 //!
 //! 关闭默认 feature 即为纯 `no_std`（只依赖 core）——这是「无当前时间、无 String」版本：
 //! 不提供 `now()`，也不提供 `*_string()` 格式化 API；所有构造、运算、时区转换和字节日期 API 全部可用。
@@ -89,10 +92,13 @@ pub use timezone::Timezone;
 /// 北京时间偏移（毫秒，UTC+8），便于下游做 const 泛型参数。
 pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
 
-/// 默认时区偏移（毫秒）。固定为北京时间（UTC+8）；开启 `tz-utc` feature 时切到 UTC。
+/// 默认时区偏移（毫秒）。默认取北京时间（UTC+8）；开启 `tz-utc` feature 时取 UTC。
 /// `tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。
 /// 纯 `no_std`（关闭全部默认 feature）下同样有定义，值仍为北京时间。
 /// 与 [`Timezone::DEFAULT`] 取值一致，外部可直接用其中任一常量。
+///
+/// 注意：本常量只表示「默认时区」这一个便利选择的偏移；库本身固定的是泛型参数指定时区的
+/// 当地时间，任意时区用 `DateTime<{ Timezone::XXX }>` 表达，不受此常量影响。
 pub const DEFAULT_OFFSET_MS: i64 = Timezone::DEFAULT;
 
 // ============================================================

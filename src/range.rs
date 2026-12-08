@@ -23,7 +23,8 @@ pub type BeijingTimeRange = TimeRange<{ Timezone::BEIJING }>;
 #[allow(dead_code)]
 pub type UtcTimeRange     = TimeRange<{ Timezone::UTC }>;
 #[allow(dead_code)]
-/// 默认时区的时间区间：默认北京时间（UTC+8），开启 `tz-utc` 时为 UTC
+/// 默认时区下的时间区间：默认取北京时间（UTC+8），开启 `tz-utc` 时取 UTC。
+/// 时区仍由 const 泛型参数确定，本别名只是选中默认时区。
 pub type DefaultTimeRange = TimeRange<{ crate::DEFAULT_OFFSET_MS }>;
 
 impl<const U: i64> TimeRange<U> {
