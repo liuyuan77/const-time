@@ -600,6 +600,8 @@ index a3cbf74..c50ad62 100644
 - `pub use` 新增 `DefaultDateTime`、`DefaultTimeRange`
 - 新增 `default_timezone_tests` 模块：3 个测试覆盖偏移值、别名行为、区间时区
 - `now()` 的 Win32 时钟从独立 `mod win32_clock` 内联进方法体，FFI 与换算仅供此处使用；时区偏移仍由关联常量 `UNIX_EPOCH` 在编译期叠加，不把 `OFFSET_MS` 折进 FILETIME 偏差常量（整数除法向零截断会导致 1ms 误差，已实测）
+- 新增编译期校验：`no_std` + `win32` 要求 Windows 目标且为小端（FILETIME 按 `u64` 直读依赖小端布局）
+- `now()` 的 Win32 FFI 以 `*mut u64` 直接接收 FILETIME，去掉 `low`/`high` 手动拼接——小端 Windows 上两个 DWORD 的内存布局与单个 `u64` 完全一致（已实测）
 
 **`src/timezone.rs`**
 - `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`

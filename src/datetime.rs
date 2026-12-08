@@ -183,27 +183,22 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
         #[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
         let unix_ms = {
-            // Win32 高精度时钟：内联在 now() 内，零依赖、仅供此处使用
-            #[repr(C)]
-            #[derive(Copy, Clone)]
-            struct FileTime {
-                low: u32,
-                high: u32,
-            }
-
+            // Win32 高精度时钟：内联在 now() 内，零依赖、仅供此处使用。
+            // FILETIME 是两个 DWORD（低 32 位在前、高 32 位在后），在小端
+            // Windows 上其内存布局与单个 u64 完全相同，故直接以 *mut u64
+            // 接收，省去 low/high 的手动拼接（端序由 lib.rs 的编译期校验保证）。
             #[allow(unsafe_code)]
             #[link(name = "kernel32")]
             unsafe extern "system" {
-                fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut FileTime);
+                fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
             }
 
             /// FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
             /// 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
             #[allow(unsafe_code)]
             fn unix_millis_utc() -> i64 {
-                let mut ft = FileTime { low: 0, high: 0 };
-                unsafe { GetSystemTimePreciseAsFileTime(&mut ft) }
-                let ticks = ((ft.high as u64) << 32) | ft.low as u64;
+                let mut ticks: u64 = 0;
+                unsafe { GetSystemTimePreciseAsFileTime(&mut ticks) }
                 const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
                 (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
             }

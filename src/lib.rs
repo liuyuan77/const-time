@@ -108,6 +108,11 @@ pub const DEFAULT_OFFSET_MS: i64 = Timezone::DEFAULT;
 #[cfg(all(not(feature = "std"), feature = "win32", not(target_os = "windows")))]
 compile_error!("`win32` feature 仅支持 Windows 目标；非 Windows 平台请使用默认 `std` feature");
 
+// Win32 时钟把 FILETIME 当作单个 u64 直接读取，依赖小端内存布局。
+// 所有受支持的 Windows 目标均为小端；这里显式断言，避免未来在大端目标上静默出错。
+#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows", not(target_endian = "little")))]
+compile_error!("`win32` feature 的 FILETIME 直读要求小端目标；当前目标为大端");
+
 // ============================================================
 // 默认时区 feature 测试
 // ============================================================
