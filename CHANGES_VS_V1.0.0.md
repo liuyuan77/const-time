@@ -599,6 +599,7 @@ index a3cbf74..c50ad62 100644
 - 纯 `no_std`（关闭全部默认 feature）下同样有定义，值为北京时间，因此默认时区别名在全 feature 组合下可用
 - `pub use` 新增 `DefaultDateTime`、`DefaultTimeRange`
 - 新增 `default_timezone_tests` 模块：3 个测试覆盖偏移值、别名行为、区间时区
+- `now()` 的 Win32 时钟从独立 `mod win32_clock` 内联进方法体，FFI 与换算仅供此处使用；时区偏移仍由关联常量 `UNIX_EPOCH` 在编译期叠加，不把 `OFFSET_MS` 折进 FILETIME 偏差常量（整数除法向零截断会导致 1ms 误差，已实测）
 
 **`src/timezone.rs`**
 - `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`
