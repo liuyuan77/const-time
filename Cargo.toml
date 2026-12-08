@@ -1,6 +1,6 @@
 [package]
 name = "const-time"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.70"
 authors = ["liuyuan77"]
@@ -17,11 +17,14 @@ name = "const_time"
 path = "src/lib.rs"
 
 [features]
-default = ["std"]
+default = ["std", "tz-beijing"]
 # 启用 Rust 标准库：now() 走 SystemTime，字符串格式化 API 可用（1.0 现状）
 std = []
 # Win32 平台优化：no_std + Windows 下用 Win32 API 替换时钟实现（无第三方依赖）
 win32 = []
+# 默认时区选择：默认北京时间；tz-utc 开启时改选 UTC（同开时 tz-utc 优先）
+tz-beijing = []
+tz-utc = []
 
 # 示例依赖 std 的 println! 与字符串 API，默认 std 下正常构建
 [[example]]

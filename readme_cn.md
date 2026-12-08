@@ -49,7 +49,7 @@ assert_eq!(LATER.hour(), 19);
 
 ```toml
 [dependencies]
-const-time = "1.1"
+const-time = "1.2"
 ```
 
 ## Cargo features / no_std
@@ -60,13 +60,15 @@ const-time = "1.1"
 | --- | --- | --- |
 | `std` | ✅ | `now()` 走 `SystemTime`，并提供 `String` 格式化 API（1.0 现状） |
 | `win32` | ❌ | Win32 平台优化：在 Windows + no_std 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖） |
+| `tz-beijing` | ✅ | 默认时区为北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向它 |
+| `tz-utc` | ❌ | 默认时区改为 UTC；与 `tz-beijing` 同时开启时本项优先 |
 
 ```toml
 # 纯 no_std：只有 core，即「无当前时间、无 String」版本
-const-time = { version = "1.1", default-features = false }
+const-time = { version = "1.2", default-features = false }
 
 # no_std + Windows 下取当前时间（零依赖 Win32 FFI）
-const-time = { version = "1.1", default-features = false, features = ["win32"] }
+const-time = { version = "1.2", default-features = false, features = ["win32"] }
 ```
 
 纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。`std` 与 `win32` 同时开启时，`std` 优先。
@@ -134,6 +136,13 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 | `Timezone` | 时区偏移常量 | `i64` 毫秒 |
 
 常用别名：`BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`，以及 `BEIJING_OFFSET_MS`。
+
+**默认时区：** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` 随所选默认时区变化。默认（`tz-beijing`）指向北京时间（UTC+8）；开启 `tz-utc` feature 后指向 UTC。`tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。三个别名在所有 feature 组合下都可用，包括纯 `no_std`。
+
+```toml
+# 默认时区切到 UTC（两个 tz feature 同时开启时 tz-utc 优先）
+const-time = { version = "1.2", features = ["tz-utc"] }
+```
 
 ## 设计约定
 

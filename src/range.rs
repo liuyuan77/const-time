@@ -22,6 +22,9 @@ pub struct TimeRange<const U: i64> {
 pub type BeijingTimeRange = TimeRange<{ Timezone::BEIJING }>;
 #[allow(dead_code)]
 pub type UtcTimeRange     = TimeRange<{ Timezone::UTC }>;
+#[allow(dead_code)]
+/// 默认时区的时间区间：默认北京时间（UTC+8），开启 `tz-utc` 时为 UTC
+pub type DefaultTimeRange = TimeRange<{ crate::DEFAULT_OFFSET_MS }>;
 
 impl<const U: i64> TimeRange<U> {
     // ------------------------------------------------------------

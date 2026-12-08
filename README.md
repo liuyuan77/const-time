@@ -51,7 +51,7 @@ The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` —
 
 ```toml
 [dependencies]
-const-time = "1.1"
+const-time = "1.2"
 ```
 
 ## Cargo features / no_std
@@ -62,13 +62,15 @@ The crate is `no_std` at its core. Only two things depend on the standard librar
 | --- | --- | --- |
 | `std` | ✅ | `now()` via `SystemTime` + `String` formatting APIs (the 1.0 status quo) |
 | `win32` | ❌ | Win32 platform optimization: on Windows + `no_std`, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps) |
+| `tz-beijing` | ✅ | Default timezone = Beijing (UTC+8); `DefaultDateTime` / `DefaultTimeRange` use it |
+| `tz-utc` | ❌ | Default timezone = UTC; takes priority when both `tz-*` features are enabled |
 
 ```toml
 # Pure no_std — core only; this is the "no wall-clock, no String" build
-const-time = { version = "1.1", default-features = false }
+const-time = { version = "1.2", default-features = false }
 
 # no_std + now() on Windows (zero-dependency Win32 FFI)
-const-time = { version = "1.1", default-features = false, features = ["win32"] }
+const-time = { version = "1.2", default-features = false, features = ["win32"] }
 ```
 
 In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). `std` takes priority over `win32` when both are enabled.
@@ -136,6 +138,13 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 | `Timezone` | timezone offset constants | `i64` milliseconds |
 
 Common aliases: `BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`, plus `BEIJING_OFFSET_MS`.
+
+**Default timezone:** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` follow the selected default timezone. They resolve to Beijing (UTC+8) by default (`tz-beijing`), or to UTC when the `tz-utc` feature is enabled. Both aliases are available in every feature combination, including pure `no_std`.
+
+```toml
+# Default timezone = UTC (tz-utc wins if both are enabled)
+const-time = { version = "1.2", features = ["tz-utc"] }
+```
 
 ## Design conventions
 

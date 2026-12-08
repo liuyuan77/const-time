@@ -111,6 +111,8 @@ pub struct DateTime<const OFFSET_MS: i64> {
 #[allow(dead_code)]
 pub type BeijingDateTime = DateTime<{ Timezone::BEIJING }>;
 pub type UtcDateTime     = DateTime<{ Timezone::UTC }>;
+/// 默认时区的时间点：默认北京时间（UTC+8），开启 `tz-utc` 时为 UTC
+pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;
 
 // ============================================================
 // Win32 时钟（no_std + Windows 下仅供 now() 使用，零依赖）

@@ -5,6 +5,10 @@
 
 8 个修改文件 + 2 个新增文件（含本清单）。以下 diff 记录 no_std 改造本身；随后版本号升至 1.1.0，README / lib.rs 中的版本引用同步更新为 1.1。逐文件列出完整 diff，方便逐个核对。
 
+> 1.2.0 增补：新增 `tz-beijing`（默认）/ `tz-utc` 两个时区 feature，导出 `DEFAULT_OFFSET_MS`、
+> `DefaultDateTime`、`DefaultTimeRange`。默认时区固定北京时间，`tz-utc` 用于切换且优先；
+> 详见「1.2.0 默认时区 feature」一节。
+
 ---
 
 
@@ -576,6 +580,37 @@ index a3cbf74..c50ad62 100644
  // ============================================================
 
 ```
+
+---
+
+## 1.2.0 默认时区 feature
+
+相对 1.1.0 的增量改动（基于 a11 专项「默认时区常量」讨论定案：默认固定北京时间、经 Cargo feature 开关导入、在既有别名体系中加入 `DefaultDateTime`）：
+
+**`Cargo.toml`**
+- `default = ["std", "tz-beijing"]`
+- 新增 `tz-beijing = []`（默认时区为北京时间 UTC+8）与 `tz-utc = []`（默认时区切到 UTC）
+- 优先级：两 feature 同开时 `tz-utc` 优先，避免"显式切 UTC"被默认 feature 覆盖
+- 版本升至 `1.2.0`（`Cargo.lock` 同步）
+
+**`src/lib.rs`**
+- 新增 `DEFAULT_OFFSET_MS: i64`：`#[cfg(not(feature = "tz-utc"))]` → `Timezone::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Timezone::UTC`
+- 纯 `no_std`（关闭全部默认 feature）下同样有定义，值为北京时间，因此默认时区别名在全 feature 组合下可用
+- `pub use` 新增 `DefaultDateTime`、`DefaultTimeRange`
+- 新增 `default_timezone_tests` 模块：3 个测试覆盖偏移值、别名行为、区间时区
+
+**`src/datetime.rs`**
+- 新增 `pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;`
+
+**`src/range.rs`**
+- 新增 `pub type DefaultTimeRange = TimeRange<{ crate::DEFAULT_OFFSET_MS }>;`（与既有 `BeijingTimeRange` / `UtcTimeRange` 对齐，保证别名体系一致）
+
+**`README.md` / `readme_cn.md`**
+- feature 表新增 `tz-beijing` / `tz-utc` 两行，说明优先级
+- 类型一览后新增「默认时区」说明与 `features = ["tz-utc"]` 示例
+- 依赖版本引用 `1.1` → `1.2`
+
+**验证**：8 种 feature 组合（std / 纯 no_std / win32 / std+win32 × tz-beijing / tz-utc）测试全绿（117 / 110 / 111 / 117），doctest 通过，`cargo clippy --all-targets --all-features` 无警告，`cargo package` 通过。
 
 ---
 

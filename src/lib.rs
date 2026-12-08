@@ -22,6 +22,8 @@
 //! | --- | --- | --- |
 //! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
 //! | `win32` | ❌ | Win32 平台优化：仅 no_std + Windows 下生效，用 `GetSystemTimePreciseAsFileTime` 替换时钟实现 |
+//! | `tz-beijing` | ✅ | 默认时区选北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向它 |
+//! | `tz-utc` | ❌ | 默认时区改选 UTC；与 `tz-beijing` 同开时本项优先 |
 //!
 //! 关闭默认 feature 即为纯 `no_std`（只依赖 core）——这是「无当前时间、无 String」版本：
 //! 不提供 `now()`，也不提供 `*_string()` 格式化 API；所有构造、运算、时区转换和字节日期 API 全部可用。
@@ -30,13 +32,14 @@
 //!
 //! ```toml
 //! [dependencies]
-//! const-time = { version = "1.1", default-features = false }
+//! const-time = { version = "1.2", default-features = false }
 //! # 需要 no_std 下取当前时间（Windows）：features = ["win32"]
+//! # 默认时区切到 UTC：features = ["tz-utc"]（默认 tz-beijing 可省略）
 //! ```
 //!
 //! # 类型
 //!
-//! - [`DateTime`]：时间点（时刻），别名 [`BeijingDateTime`] / [`UtcDateTime`]
+//! - [`DateTime`]：时间点（时刻），别名 [`BeijingDateTime`] / [`UtcDateTime`] / [`DefaultDateTime`]（随默认时区 feature 变化）
 //! - [`Duration`]：精确时长（物理单位，毫秒）
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
@@ -77,14 +80,23 @@ mod period;
 mod range;
 mod timezone;
 
-pub use datetime::{BeijingDateTime, DateTime, UtcDateTime};
+pub use datetime::{BeijingDateTime, DateTime, DefaultDateTime, UtcDateTime};
 pub use duration::Duration;
 pub use period::Period;
-pub use range::{BeijingTimeRange, TimeRange, UtcTimeRange};
+pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
 pub use timezone::Timezone;
 
 /// 北京时间偏移（毫秒，UTC+8），便于下游做 const 泛型参数。
 pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
+
+/// 默认时区偏移（毫秒）。固定为北京时间（UTC+8）；开启 `tz-utc` feature 时切到 UTC。
+/// `tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。
+/// 纯 `no_std`（关闭全部默认 feature）下同样有定义，值仍为北京时间。
+#[cfg(not(feature = "tz-utc"))]
+pub const DEFAULT_OFFSET_MS: i64 = Timezone::BEIJING;
+/// 默认时区偏移（毫秒）。`tz-utc` feature 下为 UTC。
+#[cfg(feature = "tz-utc")]
+pub const DEFAULT_OFFSET_MS: i64 = Timezone::UTC;
 
 // ============================================================
 // feature / 目标平台校验
@@ -92,3 +104,39 @@ pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
 
 #[cfg(all(not(feature = "std"), feature = "win32", not(target_os = "windows")))]
 compile_error!("`win32` feature 仅支持 Windows 目标；非 Windows 平台请使用默认 `std` feature");
+
+// ============================================================
+// 默认时区 feature 测试
+// ============================================================
+
+#[cfg(test)]
+mod default_timezone_tests {
+    use super::*;
+
+    #[test]
+    fn default_offset_matches_feature() {
+        #[cfg(not(feature = "tz-utc"))]
+        assert_eq!(DEFAULT_OFFSET_MS, Timezone::BEIJING);
+        #[cfg(feature = "tz-utc")]
+        assert_eq!(DEFAULT_OFFSET_MS, Timezone::UTC);
+    }
+
+    #[test]
+    fn default_datetime_matches_selected_timezone() {
+        // 默认时区下的别名与显式时区别名是同一类型，行为一致
+        const D: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+        #[cfg(not(feature = "tz-utc"))]
+        assert_eq!(D.ymd_hms(), BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).ymd_hms());
+        #[cfg(feature = "tz-utc")]
+        assert_eq!(D.ymd_hms(), UtcDateTime::from_ymd(2026, 7, 11).h(14).min(30).ymd_hms());
+        assert_eq!(D.ymd_hms(), (2026, 7, 11, 14, 30, 0, 0));
+    }
+
+    #[test]
+    fn default_time_range_uses_default_timezone() {
+        let start = DefaultDateTime::from_ymd(2026, 7, 11);
+        let r = DefaultTimeRange::point(start);
+        assert!(r.contains(start));
+        assert!(!r.contains(start.add(Duration::from_millis(1))));
+    }
+}
