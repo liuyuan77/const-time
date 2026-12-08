@@ -193,17 +193,16 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
                 fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
             }
 
-            /// FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
-            /// 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
+            // FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
+            // 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
             #[allow(unsafe_code)]
-            fn unix_millis_utc() -> i64 {
-                let mut ticks: u64 = 0;
-                unsafe { GetSystemTimePreciseAsFileTime(&mut ticks) }
-                const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-                (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
-            }
-
-            unix_millis_utc()
+            let ticks = unsafe {
+                let mut t: u64 = 0;
+                GetSystemTimePreciseAsFileTime(&mut t);
+                t
+            };
+            const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+            (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
         };
 
         Self::from_unix_duration(Duration::from_millis(unix_ms))
