@@ -152,6 +152,16 @@ impl Timezone {
     /// 协调世界时（UTC+0）
     pub const UTC: i64 = UTC_BASE.h(0).as_millis();
 
+    // ----- 默认时区 -----
+
+    /// 默认时区偏移（毫秒）。默认北京时间（UTC+8），开启 `tz-utc` feature 时为 UTC。
+    /// `DEFAULT_OFFSET_MS`、`DefaultDateTime`、`DefaultTimeRange` 均以此为准。
+    #[cfg(not(feature = "tz-utc"))]
+    pub const DEFAULT: i64 = Self::BEIJING;
+    /// 默认时区偏移（毫秒）。`tz-utc` feature 下为 UTC。
+    #[cfg(feature = "tz-utc")]
+    pub const DEFAULT: i64 = Self::UTC;
+
 }
 
 // ============================================================
@@ -176,6 +186,13 @@ mod tests {
     #[test]
     fn test_values() {
         assert_ne!(Timezone::BEIJING, Timezone::TOKYO);
+
+        // 默认时区常量随 feature 切换，且与顶层导出一致
+        #[cfg(not(feature = "tz-utc"))]
+        assert_eq!(Timezone::DEFAULT, Timezone::BEIJING);
+        #[cfg(feature = "tz-utc")]
+        assert_eq!(Timezone::DEFAULT, Timezone::UTC);
+        assert_eq!(Timezone::DEFAULT, super::super::DEFAULT_OFFSET_MS);
 
         // 伦敦和 UTC 偏移相同
         assert_eq!(Timezone::LONDON, Timezone::UTC);

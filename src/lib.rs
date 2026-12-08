@@ -43,7 +43,7 @@
 //! - [`Duration`]：精确时长（物理单位，毫秒）
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
-//! - [`Timezone`]：时区偏移常量（毫秒）
+//! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
 //!
 //! # 示例
 //!
@@ -92,11 +92,8 @@ pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
 /// 默认时区偏移（毫秒）。固定为北京时间（UTC+8）；开启 `tz-utc` feature 时切到 UTC。
 /// `tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。
 /// 纯 `no_std`（关闭全部默认 feature）下同样有定义，值仍为北京时间。
-#[cfg(not(feature = "tz-utc"))]
-pub const DEFAULT_OFFSET_MS: i64 = Timezone::BEIJING;
-/// 默认时区偏移（毫秒）。`tz-utc` feature 下为 UTC。
-#[cfg(feature = "tz-utc")]
-pub const DEFAULT_OFFSET_MS: i64 = Timezone::UTC;
+/// 与 [`Timezone::DEFAULT`] 取值一致，外部可直接用其中任一常量。
+pub const DEFAULT_OFFSET_MS: i64 = Timezone::DEFAULT;
 
 // ============================================================
 // feature / 目标平台校验

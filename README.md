@@ -139,7 +139,13 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 
 Common aliases: `BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`, plus `BEIJING_OFFSET_MS`.
 
-**Default timezone:** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` follow the selected default timezone. They resolve to Beijing (UTC+8) by default (`tz-beijing`), or to UTC when the `tz-utc` feature is enabled. Both aliases are available in every feature combination, including pure `no_std`.
+**Default timezone:** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` follow the selected default timezone. They resolve to Beijing (UTC+8) by default (`tz-beijing`), or to UTC when the `tz-utc` feature is enabled. Both aliases are available in every feature combination, including pure `no_std`. The timezone constant is also exposed on `Timezone::DEFAULT` (equal to `DEFAULT_OFFSET_MS`) for downstream code that needs the raw offset.
+
+```rust
+use const_time::{Timezone, DEFAULT_OFFSET_MS, DefaultDateTime};
+assert_eq!(Timezone::DEFAULT, DEFAULT_OFFSET_MS);
+const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
+```
 
 ```toml
 # Default timezone = UTC (tz-utc wins if both are enabled)

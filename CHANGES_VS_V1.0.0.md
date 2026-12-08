@@ -5,9 +5,9 @@
 
 8 个修改文件 + 2 个新增文件（含本清单）。以下 diff 记录 no_std 改造本身；随后版本号升至 1.1.0，README / lib.rs 中的版本引用同步更新为 1.1。逐文件列出完整 diff，方便逐个核对。
 
-> 1.2.0 增补：新增 `tz-beijing`（默认）/ `tz-utc` 两个时区 feature，导出 `DEFAULT_OFFSET_MS`、
-> `DefaultDateTime`、`DefaultTimeRange`。默认时区固定北京时间，`tz-utc` 用于切换且优先；
-> 详见「1.2.0 默认时区 feature」一节。
+> 1.2.0 增补：新增 `tz-beijing`（默认）/ `tz-utc` 两个时区 feature，导出 `Timezone::DEFAULT`、
+> `DEFAULT_OFFSET_MS`、`DefaultDateTime`、`DefaultTimeRange`。默认时区固定北京时间，`tz-utc`
+> 用于切换且优先；详见「1.2.0 默认时区 feature」一节。
 
 ---
 
@@ -594,10 +594,15 @@ index a3cbf74..c50ad62 100644
 - 版本升至 `1.2.0`（`Cargo.lock` 同步）
 
 **`src/lib.rs`**
-- 新增 `DEFAULT_OFFSET_MS: i64`：`#[cfg(not(feature = "tz-utc"))]` → `Timezone::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Timezone::UTC`
+- 新增 `DEFAULT_OFFSET_MS: i64 = Timezone::DEFAULT`（单一来源，与外部可直接取用的 `Timezone::DEFAULT` 一致）
 - 纯 `no_std`（关闭全部默认 feature）下同样有定义，值为北京时间，因此默认时区别名在全 feature 组合下可用
 - `pub use` 新增 `DefaultDateTime`、`DefaultTimeRange`
 - 新增 `default_timezone_tests` 模块：3 个测试覆盖偏移值、别名行为、区间时区
+
+**`src/timezone.rs`**
+- `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`
+- 外部程序可直接 `Timezone::DEFAULT` 获取默认时区毫秒偏移
+- `test_values` 增加 feature 切换下 `Timezone::DEFAULT` 与顶层 `DEFAULT_OFFSET_MS` 的一致性断言
 
 **`src/datetime.rs`**
 - 新增 `pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;`

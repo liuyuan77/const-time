@@ -137,7 +137,13 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 
 常用别名：`BeijingDateTime` / `UtcDateTime` / `BeijingTimeRange` / `UtcTimeRange`，以及 `BEIJING_OFFSET_MS`。
 
-**默认时区：** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` 随所选默认时区变化。默认（`tz-beijing`）指向北京时间（UTC+8）；开启 `tz-utc` feature 后指向 UTC。`tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。三个别名在所有 feature 组合下都可用，包括纯 `no_std`。
+**默认时区：** `DefaultDateTime` / `DefaultTimeRange` / `DEFAULT_OFFSET_MS` 随所选默认时区变化。默认（`tz-beijing`）指向北京时间（UTC+8）；开启 `tz-utc` feature 后指向 UTC。`tz-utc` 与 `tz-beijing` 同时开启时，`tz-utc` 优先。三个别名在所有 feature 组合下都可用，包括纯 `no_std`。时区常量同时暴露在 `Timezone::DEFAULT`（等于 `DEFAULT_OFFSET_MS`），外部程序可直接取用毫秒偏移。
+
+```rust
+use const_time::{Timezone, DEFAULT_OFFSET_MS, DefaultDateTime};
+assert_eq!(Timezone::DEFAULT, DEFAULT_OFFSET_MS);
+const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
+```
 
 ```toml
 # 默认时区切到 UTC（两个 tz feature 同时开启时 tz-utc 优先）
