@@ -629,6 +629,18 @@ index a3cbf74..c50ad62 100644
 
 ---
 
+## 1.2.1 Win32 时钟内部重构
+
+相对 1.2.0 的 patch 版本，仅内部实现重构，公开 API 与行为均不变。crates.io 上 1.2.0 已发布（2026-12-08），本地其后的改动以 1.2.1 发布。
+
+- 版本升至 `1.2.1`（`Cargo.toml` / `Cargo.lock`）；README / lib.rs 中的 `"1.2"` 宽松约束无需改动，自动匹配 1.2.1
+- Win32 时钟重构：`now()` 拆为 std / win32 两个 cfg 互斥的独立方法（std 版恢复 1.0 原始写法）；FILETIME 以 `*mut u64` 直读（小端布局，去掉 low/high 拼接）；新增小端编译期校验
+- 毫秒换算收进 unsafe 块；最终改为关联常量 `FILETIME_EPOCH = UtcDateTime::from_ymd(1601,1,1).to_timezone::<OFFSET_MS>()`，编译期把 1601 基准换到当前时区，运行时只加 `ticks/10_000`，不经 Unix 中转、无偏移魔法数字
+- 等价性实测（UTC / 北京 / 东京 / 印度）与 `test_filetime_epoch_matches_unix_epoch` 锁定新旧路径一致
+- 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
+
+---
+
 ## 新增文件 `REPO_METADATA.md`
 
 > 未跟踪文件，完整内容如下。
