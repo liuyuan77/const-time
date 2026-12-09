@@ -115,15 +115,6 @@ pub type UtcDateTime     = DateTime<{ Timezone::UTC }>;
 /// 时区仍由 const 泛型参数确定，本别名只是选中默认时区；任意时区用 `DateTime<{ Timezone::XXX }>` 表达。
 pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;
 
-/// FILETIME 纪元偏移：1601-01-01 00:00:00 UTC 相对 Unix 纪元（1970-01-01）的毫秒数。
-///
-/// 由库自身历法在编译期推导（值为 -11_644_473_600_000），不硬编码魔法数字：
-/// 若历法实现调整，本偏移与 `from_unix_duration` 会自动保持自洽。
-/// FILETIME 的 100ns ticks 除以 10_000 得到 1601 纪元毫秒，加本偏移即为 Unix 毫秒。
-#[allow(dead_code)] // 仅 win32 + no_std + Windows 分支使用
-const FILETIME_EPOCH_OFFSET_MS: i64 =
-    UtcDateTime::from_ymd(1601, 1, 1).to_unix_duration().as_millis();
-
 impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// Unix 纪元：UTC 1970-01-01 00:00:00
@@ -131,6 +122,14 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     ///   UtcDateTime::from_ymd(1970,1,1).to_timezone::<OFFSET_MS>()
     /// 北京视角 = 1970-01-01 08:00，UTC 视角 = 1970-01-01 00:00
     const UNIX_EPOCH: Self = UtcDateTime::from_ymd(1970, 1, 1).to_timezone::<OFFSET_MS>();
+
+    /// FILETIME 纪元：UTC 1601-01-01 00:00:00，在 OFFSET_MS 时区下的本地读数。
+    ///
+    /// 由 `to_timezone::<OFFSET_MS>()` 在编译期换算到当前时区基准，完全不用 Unix 中转、
+    /// 也没有硬编码偏移常量。Win32 时钟读到的是自 1601 起的 100ns ticks，
+    /// `/10_000` 转成毫秒后直接加在本基准上即得当前时间。
+    #[allow(dead_code)] // 仅 win32 + no_std + Windows 分支使用
+    const FILETIME_EPOCH: Self = UtcDateTime::from_ymd(1601, 1, 1).to_timezone::<OFFSET_MS>();
 
     // ============================================================
     // 构造方法
@@ -201,16 +200,16 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
             fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
         }
 
-        // FILETIME 自 1601-01-01 起算（100ns 单位）。unsafe 块直接返回 Unix 毫秒：
-        // 先 /10_000 转成 1601 纪元毫秒，再叠加 FILETIME_EPOCH_OFFSET_MS（库推导的负值）。
-        // 该偏移是 10_000 的整数倍，与「先减 100ns 偏移再除」严格等价（已实测）。
+        // FILETIME 自 1601-01-01 起算（100ns 单位）。/10_000 得到自 FILETIME 纪元
+        // 起的毫秒，直接叠加到编译期算好的 FILETIME_EPOCH（当前时区基准）。
+        // 全程不经过 Unix 中转，时区偏移已在常量里编译期确定。
         #[allow(unsafe_code)]
-        let unix_ms: i64 = unsafe {
+        let filetime_ms: i64 = unsafe {
             let mut ticks: u64 = 0;
             GetSystemTimePreciseAsFileTime(&mut ticks);
-            (ticks / 10_000) as i64 + FILETIME_EPOCH_OFFSET_MS
+            (ticks / 10_000) as i64
         };
-        Self::from_unix_duration(Duration::from_millis(unix_ms))
+        Self::FILETIME_EPOCH.add(Duration::from_millis(filetime_ms))
     }
 
     //从UNIX时间构建
@@ -1133,13 +1132,18 @@ mod tests {
     // now() 测试
     // ============================================================
 
-    // Win32 FILETIME 换算：库推导的 1601→1970 毫秒偏移必须等于 100ns 偏移 / 10_000，
-    // 否则「先除后加偏移」与「先减 100ns 偏移再除」不再等价，now() 会整体偏移。
+    // 两个编译期时区基准的关系：FILETIME 纪元(1601) + 1601→1970 毫秒 == Unix 纪元(1970)。
+    // 锁定 Win32 now() 走 FILETIME_EPOCH 基准与走 Unix 中转完全等价。
     #[test]
-    fn test_win32_epoch_offsets_consistent() {
+    fn test_filetime_epoch_matches_unix_epoch() {
         const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-        assert_eq!(FILETIME_EPOCH_OFFSET_MS, -11_644_473_600_000);
-        assert_eq!(UNIX_EPOCH_TICKS / 10_000, FILETIME_EPOCH_OFFSET_MS.unsigned_abs());
+        let shifted = UtcDateTime::FILETIME_EPOCH
+            .add(Duration::from_millis((UNIX_EPOCH_TICKS / 10_000) as i64));
+        assert_eq!(shifted.as_duration(), UtcDateTime::UNIX_EPOCH.as_duration());
+        // 再做一次跨时区抽查（北京），确保 to_timezone 基准在所有时区下一致
+        let bj_shifted = BeijingDateTime::FILETIME_EPOCH
+            .add(Duration::from_millis((UNIX_EPOCH_TICKS / 10_000) as i64));
+        assert_eq!(bj_shifted.as_duration(), BeijingDateTime::UNIX_EPOCH.as_duration());
     }
 
     #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]

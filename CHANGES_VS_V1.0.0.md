@@ -604,10 +604,10 @@ index a3cbf74..c50ad62 100644
 - `now()` 的 Win32 FFI 以 `*mut u64` 直接接收 FILETIME，去掉 `low`/`high` 手动拼接——小端 Windows 上两个 DWORD 的内存布局与单个 `u64` 完全一致（已实测）
 - `unix_millis_utc()` 内部函数展开进 `now()`；`#[allow(unsafe_code)]` 分别挂在 `extern` 块与 `let ticks` 语句上。`now()` 的 Win32 分支现为一个自包含代码块，无内部函数
 - `now()` 拆成两个 cfg 互斥的独立方法：std 版恢复 1.0 原始实现（`Self::UNIX_EPOCH + Duration::from_millis(...)`，不再借 `from_unix_duration`）；Win32 版独立成 `#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]` 的 `now()`。对外 `DateTime::now()` 名称不变
-- Win32 版把毫秒换算收进 unsafe 块，块直接返回 Unix 毫秒 i64：`(ticks / 10_000) as i64 + FILETIME_EPOCH_OFFSET_MS`；因 1601→1970 的 100ns 偏移是 10_000 整数倍，与「先减后除」严格等价（实测差 0）。注意不能只 `ticks/10000`，那会得到 1601 纪元毫秒，比 Unix 毫秒多 11_644_473_600_000
-- 新增模块级常量 `FILETIME_EPOCH_OFFSET_MS`：由库自身历法在编译期推导 `UtcDateTime::from_ymd(1601,1,1).to_unix_duration().as_millis()`（= -11_644_473_600_000），不硬编码魔法数字；仅 win32 分支使用，带 `#[allow(dead_code)]`
-- Win32 `now()` 构造改用 `Self::from_unix_duration(Duration::from_millis(unix_ms))`（库的构造方法），不再手写 `Self::UNIX_EPOCH + Duration`
-- `test_win32_epoch_offsets_consistent`：断言库推导偏移 = -11_644_473_600_000 且等于 `UNIX_EPOCH_TICKS / 10_000`，锁定换算正确性
+- Win32 版改为「1601 时区基准 + ticks/10000」：新增关联常量 `FILETIME_EPOCH: Self = UtcDateTime::from_ymd(1601,1,1).to_timezone::<OFFSET_MS>()`，与 `UNIX_EPOCH` 并列，编译期把 1601 基准换到当前时区，不留任何偏移魔法数字、不经 Unix 中转
+- Win32 `now()`：unsafe 块只返回 `ticks / 10_000` 毫秒，构造用 `Self::FILETIME_EPOCH.add(Duration::from_millis(filetime_ms))`，时区偏移全部在编译期常量里确定
+- 等价性实测：UTC / 北京 / 东京 / 印度四个时区下，「1601 基准 + ticks/10000」与「Unix 中转」结果完全相同
+- `test_filetime_epoch_matches_unix_epoch`：断言 `FILETIME_EPOCH + (1601→1970 毫秒) == UNIX_EPOCH`（UTC 与北京各一次），锁定两个编译期基准的一致性
 
 **`src/timezone.rs`**
 - `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`
