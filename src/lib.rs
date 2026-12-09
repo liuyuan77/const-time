@@ -21,9 +21,12 @@
 //! | feature | 默认 | 作用 |
 //! | --- | --- | --- |
 //! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
-//! | `win32` | ❌ | Win32 平台优化：仅 no_std + Windows 下生效，用 `GetSystemTimePreciseAsFileTime` 替换时钟实现 |
+//! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，与 `std` 同开时本项优先 |
 //! | `tz-beijing` | ✅ | 默认时区取北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向该时区 |
 //! | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同开时本项优先 |
+//!
+//! `now()` 的选取：Windows 目标上开启 `win32` 即走 Win32 高精度时钟；否则开启 `std` 走 `SystemTime`
+//! （与 1.0 一致）；两者都关闭则没有 `now()`。`std` 与 `win32` 同开时 `win32` 优先。
 //!
 //! 这两个 feature 只决定「默认时区」这一便利别名的取值，**不改变库的核心模型**：库本身固定的是
 //! 「泛型参数指定时区的当地时间」，任意时区通过 `DateTime<{ Timezone::XXX }>` 直接表达，不受 feature 影响。
@@ -110,7 +113,7 @@ compile_error!("`win32` feature 仅支持 Windows 目标；非 Windows 平台请
 
 // Win32 时钟把 FILETIME 当作单个 u64 直接读取，依赖小端内存布局。
 // 所有受支持的 Windows 目标均为小端；这里显式断言，避免未来在大端目标上静默出错。
-#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows", not(target_endian = "little")))]
+#[cfg(all(feature = "win32", target_os = "windows", not(target_endian = "little")))]
 compile_error!("`win32` feature 的 FILETIME 直读要求小端目标；当前目标为大端");
 
 // ============================================================

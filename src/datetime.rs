@@ -128,7 +128,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// 由 `to_timezone::<OFFSET_MS>()` 在编译期换算到当前时区基准，完全不用 Unix 中转、
     /// 也没有硬编码偏移常量。Win32 时钟读到的是自 1601 起的 100ns ticks，
     /// `/10_000` 转成毫秒后直接加在本基准上即得当前时间。
-    #[allow(dead_code)] // 仅 win32 + no_std + Windows 分支使用
+    #[allow(dead_code)] // 仅 win32 + Windows 分支使用（std + win32 同开时亦走此分支）
     const FILETIME_EPOCH: Self = UtcDateTime::from_ymd(1601, 1, 1).to_timezone::<OFFSET_MS>();
 
     // ============================================================
@@ -175,20 +175,21 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// 获取当前时间（std 实现，与 1.0 完全一致）
     ///
-    /// 需要 `std` feature（默认开启）。纯 `no_std` 下不提供此方法；
-    /// no_std + Windows 可开启 `win32` feature 使用另一处 `now()` 实现。
-    #[cfg(feature = "std")]
+    /// 需要 `std` feature（默认开启）。纯 `no_std` 下不提供此方法。
+    /// Windows 目标上若同时开启 `win32`，本方法让位给 Win32 版 `now()`。
+    #[cfg(all(feature = "std", not(all(feature = "win32", target_os = "windows"))))]
     pub fn now() -> DateTime<OFFSET_MS> {
         let now = std::time::SystemTime::now();
         let dur = now.duration_since(std::time::UNIX_EPOCH).unwrap();
         Self::UNIX_EPOCH + Duration::from_millis(dur.as_millis() as i64)
     }
 
-    /// 获取当前时间（Win32 高精度时钟，no_std + Windows 专用）
+    /// 获取当前时间（Win32 高精度时钟，Windows 专用）
     ///
-    /// 仅在关闭 `std`、开启 `win32` 且目标为 Windows 时提供；与 std 版互斥。
-    /// 时钟返回 UTC Unix 毫秒，时区偏移由关联常量 [`Self::UNIX_EPOCH`] 在编译期叠加。
-    #[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
+    /// 开启 `win32` 且目标为 Windows 时提供；与 std 版互斥，同开时本实现优先
+    /// （无论 `std` 是否开启），`now()` 走 `GetSystemTimePreciseAsFileTime`。
+    /// FILETIME 从 1601 基准换算，时区偏移由关联常量 [`Self::FILETIME_EPOCH`] 在编译期叠加。
+    #[cfg(all(feature = "win32", target_os = "windows"))]
     pub fn now() -> DateTime<OFFSET_MS> {
         // Win32 高精度时钟：零依赖、仅供此处使用。
         // FILETIME 是两个 DWORD（低 32 位在前、高 32 位在后），在小端

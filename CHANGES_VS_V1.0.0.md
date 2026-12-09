@@ -639,6 +639,11 @@ index a3cbf74..c50ad62 100644
 - 等价性实测（UTC / 北京 / 东京 / 印度）与 `test_filetime_epoch_matches_unix_epoch` 锁定新旧路径一致
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
+### 后续本地改动（1.2.1 已发布，本改动尚未发布，将并入下个版本）
+
+- `now()` 优先级反转：Windows 目标上 `std` 与 `win32` 同开时改走 Win32 版 `now()`（原先 `std` 优先）。std 版 cfg 收紧为 `all(std, not(all(win32, windows)))`，win32 版放宽为 `all(win32, windows)`，两者仍严格互斥；lib.rs 的小端编译期校验同步去掉 `not(std)` 门槛
+- 同步更新 lib.rs / README.md / readme_cn.md / INTRO_MSDN.md 的 feature 表与优先级说明
+
 ---
 
 ## 新增文件 `REPO_METADATA.md`

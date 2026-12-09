@@ -61,7 +61,7 @@ The crate is `no_std` at its core. Only two things depend on the standard librar
 | Feature | Default | Effect |
 | --- | --- | --- |
 | `std` | ✅ | `now()` via `SystemTime` + `String` formatting APIs (the 1.0 status quo) |
-| `win32` | ❌ | Win32 platform optimization: on Windows + `no_std`, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps) |
+| `win32` | ❌ | Win32 platform optimization: on Windows, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps); takes priority over `std` when both are enabled |
 | `tz-beijing` | ✅ | Default timezone = Beijing (UTC+8) for the `Default*` aliases only; the library itself still uses the timezone generic parameter |
 | `tz-utc` | ❌ | Default timezone = UTC; takes priority when both `tz-*` features are enabled |
 
@@ -73,7 +73,7 @@ const-time = { version = "1.2", default-features = false }
 const-time = { version = "1.2", default-features = false, features = ["win32"] }
 ```
 
-In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). `std` takes priority over `win32` when both are enabled.
+In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). On Windows, `win32` takes priority over `std` when both are enabled (`now()` uses the Win32 high-resolution clock).
 
 ## Quick start
 

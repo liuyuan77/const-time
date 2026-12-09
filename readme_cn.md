@@ -59,7 +59,7 @@ const-time = "1.2"
 | Feature | 默认 | 作用 |
 | --- | --- | --- |
 | `std` | ✅ | `now()` 走 `SystemTime`，并提供 `String` 格式化 API（1.0 现状） |
-| `win32` | ❌ | Win32 平台优化：在 Windows + no_std 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖） |
+| `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖），与 `std` 同开时优先 |
 | `tz-beijing` | ✅ | 仅让 `Default*` 别名的默认时区取北京时间（UTC+8）；库本身仍用时区泛型参数 |
 | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同时开启时本项优先 |
 
@@ -71,7 +71,7 @@ const-time = { version = "1.2", default-features = false }
 const-time = { version = "1.2", default-features = false, features = ["win32"] }
 ```
 
-纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。`std` 与 `win32` 同时开启时，`std` 优先。
+纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。Windows 目标上 `std` 与 `win32` 同时开启时，`win32` 优先（`now()` 走 Win32 高精度时钟）。
 
 ## 快速上手
 

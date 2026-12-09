@@ -61,7 +61,7 @@ assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
 | 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API；全部 const 运算、时区转换、字节日期 API 可用 |
 | `no_std` + Win32 | `features = ["win32"]` | Windows 下用 `GetSystemTimePreciseAsFileTime` 取当前时间，零依赖 |
 
-`std` 与 `win32` 同时开启时 `std` 优先；`win32` 仅支持 Windows 目标。
+Windows 目标上 `std` 与 `win32` 同时开启时 `win32` 优先（`now()` 走 Win32 高精度时钟）；`win32` 仅支持 Windows 目标。
 
 ## 示例
 
