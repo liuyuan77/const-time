@@ -1,0 +1,79 @@
+# const-time：编译期算完，运行时零开销
+
+> 零依赖、no_std、全 const 的 Rust 日期时间库。时区即类型，日期运算可在编译期完成。
+
+- crates.io：<https://crates.io/crates/const-time>
+- docs.rs：<https://docs.rs/const-time>
+- GitHub：<https://github.com/liuyuan77/const-time>
+- 当前版本：**1.2.1**（2026-12-09）
+- MSRV：Rust 1.70
+
+## 为什么选 const-time
+
+- **编译期完成**：构造、字段读取、运算、时区转换全部是 `const fn`，结果可以直接写进 `const` 常量，运行时零开销。
+- **时区即类型**：`DateTime<const OFFSET_MS: i64>` 把时区偏移作为参数，编译期保证时区正确，不需要运行时查表。
+- **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（目标时区当地读数），拷贝即赋值。
+- **物理与历法分离**：`Duration` 是精确毫秒，`Period` 是按日历计算的年月；一个月有 28～31 天，不会被当成固定毫秒数。
+- **零依赖、no_std**：核心只依赖 `core`；`std` 只用于 `now()` 与 `String` 格式化，另有 Windows 平台 `win32` 优化。
+- **小而可审计**：代码量小、模块直接、无宏魔法、无第三方依赖。
+
+## 安装
+
+```toml
+[dependencies]
+const-time = "1.2"
+```
+
+纯 `no_std` 构建：
+
+```toml
+[dependencies]
+const-time = { version = "1.2", default-features = false }
+```
+
+## 30 秒上手
+
+```rust
+use const_time::{BeijingDateTime, Duration, Period};
+
+const DT: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+assert_eq!(DT.ymd_hms(), (2026, 7, 11, 14, 30, 0, 0));
+
+const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
+assert_eq!(NEXT.to_date_string(), "2026-10-11");
+
+const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
+assert_eq!(LATER.hour(), 19);
+```
+
+`no_std` 下用字节日期 API 替代 `String` 格式化：
+
+```rust
+assert_eq!(DT.to_iso_date(), Some(*b"2026-07-11"));
+assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
+```
+
+## 三种构建模式
+
+| 模式 | 配置 | 能力 |
+| --- | --- | --- |
+| 默认 `std` | `const-time = "1.2"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
+| 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API；全部 const 运算、时区转换、字节日期 API 可用 |
+| `no_std` + Win32 | `features = ["win32"]` | Windows 下用 `GetSystemTimePreciseAsFileTime` 取当前时间，零依赖 |
+
+`std` 与 `win32` 同时开启时 `std` 优先；`win32` 仅支持 Windows 目标。
+
+## 示例
+
+仓库自带四个可运行示例：
+
+```bash
+cargo run --example const_magic   # 编译期计算：提醒、季度推算、倒计时、时区转换
+cargo run --example basics        # 构造、读取、运算、区间
+cargo run --example timezones     # 北京 / UTC / 纽约 / 印度 / 东京，含跨日换算
+cargo run --example dates_bytes   # 字节日期、扩展年份、往返解析
+```
+
+## 一句话总结
+
+**编译期算完，运行时零开销 —— 零依赖、no_std、全 const 的 Rust 日期时间库。**
