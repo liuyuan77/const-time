@@ -603,6 +603,7 @@ index a3cbf74..c50ad62 100644
 - 新增编译期校验：`no_std` + `win32` 要求 Windows 目标且为小端（FILETIME 按 `u64` 直读依赖小端布局）
 - `now()` 的 Win32 FFI 以 `*mut u64` 直接接收 FILETIME，去掉 `low`/`high` 手动拼接——小端 Windows 上两个 DWORD 的内存布局与单个 `u64` 完全一致（已实测）
 - `unix_millis_utc()` 内部函数展开进 `now()`；`#[allow(unsafe_code)]` 分别挂在 `extern` 块与 `let ticks` 语句上。`now()` 的 Win32 分支现为一个自包含代码块，无内部函数
+- `now()` 拆成两个 cfg 互斥的独立方法：std 版恢复 1.0 原始实现（`Self::UNIX_EPOCH + Duration::from_millis(...)`，不再借 `from_unix_duration`）；Win32 版独立成 `#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]` 的 `now()`。对外 `DateTime::now()` 名称不变
 
 **`src/timezone.rs`**
 - `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`

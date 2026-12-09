@@ -165,47 +165,44 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         Self::from_period(month).add(Duration::from_days(day).sub(BASE_IN_MONTH))
     }
 
-    /// 获取当前时间
+    /// 获取当前时间（std 实现，与 1.0 完全一致）
     ///
-    /// 需要 `std` feature（默认开启），或在 no_std + Windows 下开启 `win32` feature。
-    /// 纯 no_std（两者都未开启）下不提供此方法。
-    ///
-    /// 时钟只返回 UTC Unix 毫秒；时区偏移由关联常量 [`Self::UNIX_EPOCH`] 在编译期
-    /// 叠加（`OFFSET_MS` 是泛型常量，单态化后为编译期常量），运行时无额外加法。
-    #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]
+    /// 需要 `std` feature（默认开启）。纯 `no_std` 下不提供此方法；
+    /// no_std + Windows 可开启 `win32` feature 使用另一处 `now()` 实现。
+    #[cfg(feature = "std")]
     pub fn now() -> DateTime<OFFSET_MS> {
-        #[cfg(feature = "std")]
-        let unix_ms = {
-            let now = std::time::SystemTime::now();
-            let dur = now.duration_since(std::time::UNIX_EPOCH).unwrap();
-            dur.as_millis() as i64
+        let now = std::time::SystemTime::now();
+        let dur = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+        Self::UNIX_EPOCH + Duration::from_millis(dur.as_millis() as i64)
+    }
+
+    /// 获取当前时间（Win32 高精度时钟，no_std + Windows 专用）
+    ///
+    /// 仅在关闭 `std`、开启 `win32` 且目标为 Windows 时提供；与 std 版互斥。
+    /// 时钟返回 UTC Unix 毫秒，时区偏移由关联常量 [`Self::UNIX_EPOCH`] 在编译期叠加。
+    #[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
+    pub fn now() -> DateTime<OFFSET_MS> {
+        // Win32 高精度时钟：零依赖、仅供此处使用。
+        // FILETIME 是两个 DWORD（低 32 位在前、高 32 位在后），在小端
+        // Windows 上其内存布局与单个 u64 完全相同，故直接以 *mut u64
+        // 接收，省去 low/high 的手动拼接（端序由 lib.rs 的编译期校验保证）。
+        #[allow(unsafe_code)]
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
+        }
+
+        // FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
+        // 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
+        #[allow(unsafe_code)]
+        let ticks = unsafe {
+            let mut t: u64 = 0;
+            GetSystemTimePreciseAsFileTime(&mut t);
+            t
         };
-
-        #[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]
-        let unix_ms = {
-            // Win32 高精度时钟：内联在 now() 内，零依赖、仅供此处使用。
-            // FILETIME 是两个 DWORD（低 32 位在前、高 32 位在后），在小端
-            // Windows 上其内存布局与单个 u64 完全相同，故直接以 *mut u64
-            // 接收，省去 low/high 的手动拼接（端序由 lib.rs 的编译期校验保证）。
-            #[allow(unsafe_code)]
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
-            }
-
-            // FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
-            // 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
-            #[allow(unsafe_code)]
-            let ticks = unsafe {
-                let mut t: u64 = 0;
-                GetSystemTimePreciseAsFileTime(&mut t);
-                t
-            };
-            const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-            (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64
-        };
-
-        Self::from_unix_duration(Duration::from_millis(unix_ms))
+        const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+        let unix_ms = (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64;
+        Self::UNIX_EPOCH + Duration::from_millis(unix_ms)
     }
 
     //从UNIX时间构建
