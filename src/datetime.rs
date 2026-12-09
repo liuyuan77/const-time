@@ -115,6 +115,15 @@ pub type UtcDateTime     = DateTime<{ Timezone::UTC }>;
 /// 时区仍由 const 泛型参数确定，本别名只是选中默认时区；任意时区用 `DateTime<{ Timezone::XXX }>` 表达。
 pub type DefaultDateTime = DateTime<{ crate::DEFAULT_OFFSET_MS }>;
 
+/// FILETIME 纪元偏移：1601-01-01 00:00:00 UTC 相对 Unix 纪元（1970-01-01）的毫秒数。
+///
+/// 由库自身历法在编译期推导（值为 -11_644_473_600_000），不硬编码魔法数字：
+/// 若历法实现调整，本偏移与 `from_unix_duration` 会自动保持自洽。
+/// FILETIME 的 100ns ticks 除以 10_000 得到 1601 纪元毫秒，加本偏移即为 Unix 毫秒。
+#[allow(dead_code)] // 仅 win32 + no_std + Windows 分支使用
+const FILETIME_EPOCH_OFFSET_MS: i64 =
+    UtcDateTime::from_ymd(1601, 1, 1).to_unix_duration().as_millis();
+
 impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// Unix 纪元：UTC 1970-01-01 00:00:00
@@ -192,17 +201,16 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
             fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
         }
 
-        // FILETIME 自 1601-01-01 起算（100ns 单位）。换算在 unsafe 块内一次完成，
-        // 直接返回 Unix 毫秒（UTC）的 i64：先 /10_000 转成 1601 纪元毫秒，再减去
-        // 1601→1970 的 11_644_473_600_000 毫秒。该偏移是 10_000 的整数倍，
-        // 故与「先减 100ns 偏移再除」严格等价（已实测）。
+        // FILETIME 自 1601-01-01 起算（100ns 单位）。unsafe 块直接返回 Unix 毫秒：
+        // 先 /10_000 转成 1601 纪元毫秒，再叠加 FILETIME_EPOCH_OFFSET_MS（库推导的负值）。
+        // 该偏移是 10_000 的整数倍，与「先减 100ns 偏移再除」严格等价（已实测）。
         #[allow(unsafe_code)]
         let unix_ms: i64 = unsafe {
             let mut ticks: u64 = 0;
             GetSystemTimePreciseAsFileTime(&mut ticks);
-            (ticks / 10_000) as i64 - 11_644_473_600_000
+            (ticks / 10_000) as i64 + FILETIME_EPOCH_OFFSET_MS
         };
-        Self::UNIX_EPOCH + Duration::from_millis(unix_ms)
+        Self::from_unix_duration(Duration::from_millis(unix_ms))
     }
 
     //从UNIX时间构建
@@ -1125,13 +1133,13 @@ mod tests {
     // now() 测试
     // ============================================================
 
-    // Win32 FILETIME 换算：1601→1970 的毫秒偏移必须等于 100ns 偏移 / 10_000，
-    // 否则「先除后减」与「先减后除」不再等价，now() 会整体偏移。
+    // Win32 FILETIME 换算：库推导的 1601→1970 毫秒偏移必须等于 100ns 偏移 / 10_000，
+    // 否则「先除后加偏移」与「先减 100ns 偏移再除」不再等价，now() 会整体偏移。
     #[test]
     fn test_win32_epoch_offsets_consistent() {
         const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-        const UNIX_EPOCH_MS_SINCE_1601: i64 = 11_644_473_600_000;
-        assert_eq!(UNIX_EPOCH_TICKS / 10_000, UNIX_EPOCH_MS_SINCE_1601 as u64);
+        assert_eq!(FILETIME_EPOCH_OFFSET_MS, -11_644_473_600_000);
+        assert_eq!(UNIX_EPOCH_TICKS / 10_000, FILETIME_EPOCH_OFFSET_MS.unsigned_abs());
     }
 
     #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]
