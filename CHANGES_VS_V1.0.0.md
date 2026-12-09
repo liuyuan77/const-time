@@ -643,6 +643,7 @@ index a3cbf74..c50ad62 100644
 
 - `now()` 优先级反转：Windows 目标上 `std` 与 `win32` 同开时改走 Win32 版 `now()`（原先 `std` 优先）。std 版 cfg 收紧为 `all(std, not(all(win32, windows)))`，win32 版放宽为 `all(win32, windows)`，两者仍严格互斥；lib.rs 的小端编译期校验同步去掉 `not(std)` 门槛
 - 同步更新 lib.rs / README.md / readme_cn.md / INTRO_MSDN.md 的 feature 表与优先级说明
+- `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；该字段只在发布时生效，因此 1.2.1 已发布版本仍显示旧的中文描述，下个版本才会更新
 
 ---
 

@@ -4,7 +4,7 @@ version = "1.2.1"
 edition = "2021"
 rust-version = "1.70"
 authors = ["liuyuan77"]
-description = "零依赖、no_std、全 const 的日期时间库：编译期时区泛型、毫秒 i64 存储、const 算术与 ISO 格式化"
+description = "Zero-dependency, no_std, const-first date & time library for Rust: compile-time datetime arithmetic, timezone as a const generic type, exact calendar months, ISO formatting — all usable in const items"
 documentation = "https://docs.rs/const-time"
 repository = "https://github.com/liuyuan77/const-time"
 readme = "README.md"
@@ -20,7 +20,7 @@ path = "src/lib.rs"
 default = ["std", "tz-beijing"]
 # 启用 Rust 标准库：now() 走 SystemTime，字符串格式化 API 可用（1.0 现状）
 std = []
-# Win32 平台优化：no_std + Windows 下用 Win32 API 替换时钟实现（无第三方依赖）
+# Win32 平台优化：Windows 下用 Win32 API 替换时钟实现（无第三方依赖），与 std 同开时优先
 win32 = []
 # 默认时区选择：默认北京时间；tz-utc 开启时改选 UTC（同开时 tz-utc 优先）
 tz-beijing = []
