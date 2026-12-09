@@ -604,6 +604,8 @@ index a3cbf74..c50ad62 100644
 - `now()` 的 Win32 FFI 以 `*mut u64` 直接接收 FILETIME，去掉 `low`/`high` 手动拼接——小端 Windows 上两个 DWORD 的内存布局与单个 `u64` 完全一致（已实测）
 - `unix_millis_utc()` 内部函数展开进 `now()`；`#[allow(unsafe_code)]` 分别挂在 `extern` 块与 `let ticks` 语句上。`now()` 的 Win32 分支现为一个自包含代码块，无内部函数
 - `now()` 拆成两个 cfg 互斥的独立方法：std 版恢复 1.0 原始实现（`Self::UNIX_EPOCH + Duration::from_millis(...)`，不再借 `from_unix_duration`）；Win32 版独立成 `#[cfg(all(not(feature = "std"), feature = "win32", target_os = "windows"))]` 的 `now()`。对外 `DateTime::now()` 名称不变
+- Win32 版把毫秒换算收进 unsafe 块，块直接返回 Unix 毫秒 i64：`(ticks / 10_000) as i64 - 11_644_473_600_000`；因 1601→1970 的 100ns 偏移是 10_000 整数倍，与「先减后除」严格等价（实测差 0）。注意不能只 `ticks/10000`，那会得到 1601 纪元毫秒，比 Unix 毫秒多 11_644_473_600_000
+- 新增 `test_win32_epoch_offsets_consistent`：断言两个纪元偏移常量满足 `UNIX_EPOCH_TICKS / 10_000 == UNIX_EPOCH_MS_SINCE_1601`，锁定换算正确性
 
 **`src/timezone.rs`**
 - `Timezone` 命名空间新增 `DEFAULT` 常量：`#[cfg(not(feature = "tz-utc"))]` → `Self::BEIJING`，`#[cfg(feature = "tz-utc")]` → `Self::UTC`

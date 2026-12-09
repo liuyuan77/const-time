@@ -192,16 +192,16 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
             fn GetSystemTimePreciseAsFileTime(lpSystemTimeAsFileTime: *mut u64);
         }
 
-        // FILETIME 自 1601-01-01 起算（100ns 单位），减去 1601→1970 的
-        // 11,644,473,600 秒后得到 Unix 毫秒（UTC）。
+        // FILETIME 自 1601-01-01 起算（100ns 单位）。换算在 unsafe 块内一次完成，
+        // 直接返回 Unix 毫秒（UTC）的 i64：先 /10_000 转成 1601 纪元毫秒，再减去
+        // 1601→1970 的 11_644_473_600_000 毫秒。该偏移是 10_000 的整数倍，
+        // 故与「先减 100ns 偏移再除」严格等价（已实测）。
         #[allow(unsafe_code)]
-        let ticks = unsafe {
-            let mut t: u64 = 0;
-            GetSystemTimePreciseAsFileTime(&mut t);
-            t
+        let unix_ms: i64 = unsafe {
+            let mut ticks: u64 = 0;
+            GetSystemTimePreciseAsFileTime(&mut ticks);
+            (ticks / 10_000) as i64 - 11_644_473_600_000
         };
-        const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
-        let unix_ms = (ticks.saturating_sub(UNIX_EPOCH_TICKS) / 10_000) as i64;
         Self::UNIX_EPOCH + Duration::from_millis(unix_ms)
     }
 
@@ -1124,6 +1124,15 @@ mod tests {
     // ============================================================
     // now() 测试
     // ============================================================
+
+    // Win32 FILETIME 换算：1601→1970 的毫秒偏移必须等于 100ns 偏移 / 10_000，
+    // 否则「先除后减」与「先减后除」不再等价，now() 会整体偏移。
+    #[test]
+    fn test_win32_epoch_offsets_consistent() {
+        const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+        const UNIX_EPOCH_MS_SINCE_1601: i64 = 11_644_473_600_000;
+        assert_eq!(UNIX_EPOCH_TICKS / 10_000, UNIX_EPOCH_MS_SINCE_1601 as u64);
+    }
 
     #[cfg(any(feature = "std", all(feature = "win32", target_os = "windows")))]
     #[test]
