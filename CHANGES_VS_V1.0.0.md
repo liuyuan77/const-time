@@ -639,11 +639,16 @@ index a3cbf74..c50ad62 100644
 - 等价性实测（UTC / 北京 / 东京 / 印度）与 `test_filetime_epoch_matches_unix_epoch` 锁定新旧路径一致
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
-### 后续本地改动（1.2.1 已发布，本改动尚未发布，将并入下个版本）
+## 1.2.2 now() 优先级反转与英文描述
 
+相对 1.2.1，默认行为不变（默认 feature 无 `win32`，仍走 std 的 `SystemTime`）；仅影响 Windows 目标上显式开启 `win32` 的用户：`std` 与 `win32` 同开时改走 Win32 版 `now()`（原先 `std` 优先）。crates.io 上 1.2.1 已发布（2026-12-09），本版本于 2026-12-16 发布。
+
+- 版本升至 `1.2.2`（`Cargo.toml` / `Cargo.lock`）；README / lib.rs / INTRO_MSDN.md 中的 `"1.2"` 宽松约束无需改动，自动匹配 1.2.2
 - `now()` 优先级反转：Windows 目标上 `std` 与 `win32` 同开时改走 Win32 版 `now()`（原先 `std` 优先）。std 版 cfg 收紧为 `all(std, not(all(win32, windows)))`，win32 版放宽为 `all(win32, windows)`，两者仍严格互斥；lib.rs 的小端编译期校验同步去掉 `not(std)` 门槛
+- 临时插入 panic 标记实测：std+win32 同开确实走 win32 版（标记触发后已撤销）
 - 同步更新 lib.rs / README.md / readme_cn.md / INTRO_MSDN.md 的 feature 表与优先级说明
-- `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；该字段只在发布时生效，因此 1.2.1 已发布版本仍显示旧的中文描述，下个版本才会更新
+- `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；1.2.1 及之前版本仍显示旧的中文描述，自本版本起更新
+- 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
 ---
 
