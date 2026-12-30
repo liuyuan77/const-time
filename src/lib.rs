@@ -15,7 +15,7 @@
 //! - 所有构造、字段读写、运算均为 `const fn`，可在 `const` 上下文中使用
 //! - **固定当地时间语义，不绑定具体时区**：`DateTime<const OFFSET_MS: i64>` 内部存的是 `OFFSET_MS` 指定时区的本地读数，时区由 const 泛型参数确定，编译期保证正确；`Timezone::*` 提供常用偏移常量，任意时区都可直接用该泛型参数表达
 //! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（该泛型参数对应时区的当地时间）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
-//! - `weekday()` 直接从该基准点（周三）起按 7 天循环 O(1) 推算星期几（1 = 周一 … 7 = 周日），无循环、无查表
+//! - 以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为周循环零点，`weekday(self)` 与 `iso_ywd(self)` 统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域 O(1) 推算星期几与 ISO 8601 周日期；返回同泛型 `Weekday<OFFSET_MS>`（`#[repr(i64)]`，`Monday = 0 … Sunday = 6`），类型层面绑定时区语境，无循环、无查表
 //!
 //! # Cargo features
 //!
@@ -39,7 +39,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! const-time = { version = "1.2", default-features = false }
+//! const-time = { version = "1.3", default-features = false }
 //! # 需要 no_std 下取当前时间（Windows）：features = ["win32"]
 //! # 默认时区切到 UTC：features = ["tz-utc"]（默认 tz-beijing 可省略）
 //! ```
@@ -51,6 +51,7 @@
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
 //! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
+//! - [`Weekday<OFFSET_MS>`]：带时区泛型的 `#[repr(i64)]` 星期枚举（`Monday = 0 … Sunday = 6`），由 [`DateTime::weekday`] 返回，泛型与来源 `DateTime` 一致
 //!
 //! # 示例
 //!
@@ -93,6 +94,7 @@ pub use duration::Duration;
 pub use period::Period;
 pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
 pub use timezone::Timezone;
+pub use weekday::Weekday;
 
 /// 北京时间偏移（毫秒，UTC+8），便于下游做 const 泛型参数。
 pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;

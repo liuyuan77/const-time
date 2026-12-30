@@ -17,7 +17,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
 - **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
-- **Weekday in O(1):** `weekday()` (1 = Mon … 7 = Sun) comes straight from the 7-day cycle starting at the `2000-03-01` epoch (a Wednesday) — one division, no lookup table.
+- **Weekday & ISO week in O(1):** anchored at the explicit constant date `DateTime::WEEK_ANCHOR` (local `2000-02-28 00:00:00.000`, Monday), `weekday(self) -> Weekday<OFFSET_MS>` and `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` compute from `self.diff(Self::WEEK_ANCHOR)` directly in the `i64` millisecond domain — remainder for the weekday, quotient for the ISO week number; `#[repr(i64)]` `Monday = 0 … Sunday = 6`, same const generic as its `DateTime`, timezone context bound at the type level, no lookup table.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
 
 ## Why const-time
@@ -53,7 +53,7 @@ The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` —
 
 ```toml
 [dependencies]
-const-time = "1.2"
+const-time = "1.3"
 ```
 
 ## Cargo features / no_std
@@ -69,10 +69,10 @@ The crate is `no_std` at its core. Only two things depend on the standard librar
 
 ```toml
 # Pure no_std — core only; this is the "no wall-clock, no String" build
-const-time = { version = "1.2", default-features = false }
+const-time = { version = "1.3", default-features = false }
 
 # no_std + now() on Windows (zero-dependency Win32 FFI)
-const-time = { version = "1.2", default-features = false, features = ["win32"] }
+const-time = { version = "1.3", default-features = false, features = ["win32"] }
 ```
 
 In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). On Windows, `win32` takes priority over `std` when both are enabled (`now()` uses the Win32 high-resolution clock).
@@ -153,7 +153,7 @@ const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 
 ```toml
 # Default timezone = UTC (tz-utc wins if both are enabled)
-const-time = { version = "1.2", features = ["tz-utc"] }
+const-time = { version = "1.3", features = ["tz-utc"] }
 ```
 
 ## Design conventions

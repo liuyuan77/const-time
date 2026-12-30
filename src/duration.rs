@@ -97,54 +97,90 @@ impl Duration {
     }
 
     // ============================================================
-    // 字段提取方法（一天内的值，0-23 / 0-59 / 0-999）
+    // 字段提取方法（一周内的天 0-6 / 一天内的值 0-23 / 0-59 / 0-999）
     // ============================================================
 
-    /// 获取一天内的小时数（0-23）
-    pub const fn hour(&self) -> i64 {
+    /// 获取一周内的第几天（0-6，0 表示第 0 天；与 [`Self::as_weeks`] 配套）
+    ///
+    /// 这是纯时长在 7 天周期内的天序（从 [`Self::zero`] 所在的第 0 天起算），
+    /// 与具体日期的星期几无关；星期几由 [`crate::DateTime::weekday`] 结合时区计算。
+    pub const fn day_of_week(&self) -> i64 {
+        self.ms.rem_euclid(MS_PER_WEEK) / MS_PER_DAY
+    }
+
+    /// 获取一天内的小时数（0-23；与 [`Self::as_days`] 配套）
+    pub const fn hour_of_day(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_DAY) / MS_PER_HOUR
     }
 
-    /// 获取一小时内的分钟数（0-59）
-    pub const fn minute(&self) -> i64 {
-       self.ms.rem_euclid(MS_PER_HOUR) / MS_PER_MIN
+    /// 获取一小时内的分钟数（0-59；与 [`Self::as_hours`] 配套）
+    pub const fn minute_of_hour(&self) -> i64 {
+        self.ms.rem_euclid(MS_PER_HOUR) / MS_PER_MIN
     }
 
-    /// 获取一分钟内的秒数（0-59）
-    pub const fn second(&self) -> i64 {
+    /// 获取一分钟内的秒数（0-59；与 [`Self::as_mins`] 配套）
+    pub const fn second_of_minute(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_MIN) / MS_PER_SEC
     }
 
-    /// 获取一秒内的毫秒数（0-999）
-    pub const fn millis(&self) -> i64 {
+    /// 获取一秒内的毫秒数（0-999；与 [`Self::as_secs`] 配套）
+    pub const fn millis_of_second(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_SEC)
     }
+
+    // ===== 旧名称兼容（保留可用，编译期给出过时提示）=====
+
+    /// 已更名为 [`Self::hour_of_day`]，与 [`Self::day_of_week`] 命名规则统一
+    #[deprecated(note = "use `hour_of_day` instead, consistent with `day_of_week`")]
+    pub const fn hour(&self) -> i64 { self.hour_of_day() }
+
+    /// 已更名为 [`Self::minute_of_hour`]，与 [`Self::day_of_week`] 命名规则统一
+    #[deprecated(note = "use `minute_of_hour` instead, consistent with `day_of_week`")]
+    pub const fn minute(&self) -> i64 { self.minute_of_hour() }
+
+    /// 已更名为 [`Self::second_of_minute`]，与 [`Self::day_of_week`] 命名规则统一
+    #[deprecated(note = "use `second_of_minute` instead, consistent with `day_of_week`")]
+    pub const fn second(&self) -> i64 { self.second_of_minute() }
+
+    /// 已更名为 [`Self::millis_of_second`]，与 [`Self::day_of_week`] 命名规则统一
+    #[deprecated(note = "use `millis_of_second` instead, consistent with `day_of_week`")]
+    pub const fn millis(&self) -> i64 { self.millis_of_second() }
 
     // ============================================================
     // 重置方法（将指定字段设置为指定值，其他字段保持不变）
     // ============================================================
 
+    /// 重置一周内的第几天为指定值（0-6，0 表示第 0 天，保留周数与日内时间）
+    ///
+    /// 与 [`Self::with_hour`] 等同构，仅调整纯时长在 7 天周期内的天序，
+    /// 与星期几无关；需要按日期设置星期几时请使用 [`crate::Weekday`] 与
+    /// [`crate::DateTime::WEEK_ANCHOR`] 配合计算。
+    pub const fn with_day_of_week(self, day_of_week: i64) -> Self {
+        debug_assert!(day_of_week >= 0 && day_of_week <= 6, "day_of_week must be between 0 and 6");
+        self.d(day_of_week - self.day_of_week())
+    }
+
     /// 重置小时为指定值（保留天、分钟、秒、毫秒）
     pub const fn with_hour(self, hour: i64) -> Self {
-        self.h(hour - self.hour())
+        self.h(hour - self.hour_of_day())
     }
 
     /// 重置分钟为指定值（保留天、小时、秒、毫秒）
     pub const fn with_minute(self, minute: i64) -> Self {
         debug_assert!(minute >= 0 && minute <= 59, "minute must be between 0 and 59");
-        self.min(minute - self.minute())
+        self.min(minute - self.minute_of_hour())
     }
 
     /// 重置秒为指定值（保留天、小时、分钟、毫秒）
     pub const fn with_second(self, second: i64) -> Self {
         debug_assert!(second >= 0 && second <= 59, "second must be between 0 and 59");
-        self.s(second - self.second())
+        self.s(second - self.second_of_minute())
     }
 
     /// 重置毫秒为指定值（保留天、小时、分钟、秒）
     pub const fn with_millis(self, millis: i64) -> Self {
         debug_assert!(millis >= 0 && millis <= 999, "millis must be between 0 and 999");
-        self.ms(millis - self.millis())
+        self.ms(millis - self.millis_of_second())
     }
 }
 
@@ -383,24 +419,73 @@ mod tests {
         let d = Duration::from_secs(25 * 3600 + 61).ms(500);
         
         assert_eq!(d.as_hours(), 25);      // 总小时数
-        assert_eq!(d.hour(), 1);           // 一天内小时数 (25-24=1)
-        assert_eq!(d.minute(), 1);
-        assert_eq!(d.second(), 1);
-        assert_eq!(d.millis(), 500);
+        assert_eq!(d.hour_of_day(), 1);    // 一天内小时数 (25-24=1)
+        assert_eq!(d.minute_of_hour(), 1);
+        assert_eq!(d.second_of_minute(), 1);
+        assert_eq!(d.millis_of_second(), 500);
         
         // 正常情况
         let d = Duration::from_millis(3_661_500);
-        assert_eq!(d.hour(), 1);
-        assert_eq!(d.minute(), 1);
-        assert_eq!(d.second(), 1);
-        assert_eq!(d.millis(), 500);
+        assert_eq!(d.hour_of_day(), 1);
+        assert_eq!(d.minute_of_hour(), 1);
+        assert_eq!(d.second_of_minute(), 1);
+        assert_eq!(d.millis_of_second(), 500);
         
         // 零值
         let d = Duration::zero();
-        assert_eq!(d.hour(), 0);
-        assert_eq!(d.minute(), 0);
-        assert_eq!(d.second(), 0);
-        assert_eq!(d.millis(), 0);
+        assert_eq!(d.hour_of_day(), 0);
+        assert_eq!(d.minute_of_hour(), 0);
+        assert_eq!(d.second_of_minute(), 0);
+        assert_eq!(d.millis_of_second(), 0);
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_deprecated_field_names() {
+        // 旧名称保留可用，返回值与新名称一致，调用时编译器给出过时提示
+        let d = Duration::from_millis(3_661_500);
+        assert_eq!(d.hour(), d.hour_of_day());
+        assert_eq!(d.minute(), d.minute_of_hour());
+        assert_eq!(d.second(), d.second_of_minute());
+        assert_eq!(d.millis(), d.millis_of_second());
+    }
+
+    #[test]
+    fn test_day_of_week() {
+        // 一周内第 0..=6 天，按 7 天循环，负时长同样落在 0..=6
+        const D: Duration = Duration::from_days(9);
+        const DOW: i64 = D.day_of_week();
+        assert_eq!(DOW, 2);
+        assert_eq!(D.as_weeks(), 1);
+        assert_eq!(Duration::from_days(7).day_of_week(), 0);
+        assert_eq!(Duration::from_days(6).day_of_week(), 6);
+        assert_eq!(Duration::from_days(-1).day_of_week(), 6);
+        assert_eq!(Duration::from_days(-7).day_of_week(), 0);
+        assert_eq!(Duration::from_days(-8).day_of_week(), 6);
+        assert_eq!(Duration::from_days(-9).day_of_week(), 5);
+        assert_eq!(Duration::from_millis(MS_PER_WEEK - 1).day_of_week(), 6);
+        assert_eq!(Duration::zero().day_of_week(), 0);
+    }
+
+    #[test]
+    fn test_with_day_of_week() {
+        // 一周内第 0..=6 天；仅重置周内天序，保留周数与日内时间
+        const D: Duration = Duration::from_days(9).h(9).min(30).s(15).ms(500); // 第 1 周第 2 天
+        const FIRST: Duration = D.with_day_of_week(0);
+        const LAST: Duration = D.with_day_of_week(6);
+        assert_eq!(FIRST.as_weeks(), 1);
+        assert_eq!(FIRST.day_of_week(), 0);
+        assert_eq!(FIRST.hour_of_day(), 9);
+        assert_eq!(FIRST.minute_of_hour(), 30);
+        assert_eq!(FIRST.second_of_minute(), 15);
+        assert_eq!(FIRST.millis_of_second(), 500);
+        assert_eq!(LAST.day_of_week(), 6);
+        assert_eq!(LAST.as_weeks(), 1);
+        assert_eq!(D.with_day_of_week(2), D);
+        // 负时长同样按 7 天周期归位
+        let neg = Duration::from_days(-1).with_day_of_week(0);
+        assert_eq!(neg.as_weeks(), -1);
+        assert_eq!(neg.day_of_week(), 0);
     }
     #[test]
     fn test_chain_const() {

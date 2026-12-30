@@ -300,13 +300,13 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     /// 获取小时（0-23）
-    pub const fn hour(&self) -> i64 { self.timestamp.hour() }
+    pub const fn hour(&self) -> i64 { self.timestamp.hour_of_day() }
     /// 获取分钟（0-59）
-    pub const fn minute(&self) -> i64 { self.timestamp.minute() }
+    pub const fn minute(&self) -> i64 { self.timestamp.minute_of_hour() }
     /// 获取秒（0-59）
-    pub const fn second(&self) -> i64 { self.timestamp.second() }
+    pub const fn second(&self) -> i64 { self.timestamp.second_of_minute() }
     /// 获取毫秒（0-999）
-    pub const fn millis(&self) -> i64 { self.timestamp.millis() }
+    pub const fn millis(&self) -> i64 { self.timestamp.millis_of_second() }
 
     /// 获取年、月、日三元组（一次性计算，避免重复 split）
     pub const fn ymd(&self) -> (i64, i64, i64) {

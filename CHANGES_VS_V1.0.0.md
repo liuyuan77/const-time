@@ -650,11 +650,21 @@ index a3cbf74..c50ad62 100644
 - `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；1.2.1 及之前版本仍显示旧的中文描述，自本版本起更新
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
-## 1.2.2 之后的本地未发布改动
+## 1.3.0 星期几与 ISO 周、低资源说明（本地未发布）
 
+- 版本升至 `1.3.0`（`Cargo.toml` / `Cargo.lock`）；因新增 `weekday()` / `iso_ywd()` / `Weekday` 等公开 API，README / readme_cn.md / INTRO_MSDN.md / lib.rs 中的版本约束由 `"1.2"` 更新为 `"1.3"`
 - README.md / readme_cn.md 补充「时间与内存开销极小」核心特点，并新增 **Performance and footprint / 性能与资源占用** 章节：核心操作 O(1)、无循环/无递归/无堆分配、`DateTime` 8 B / `TimeRange` 16 B / 唯一静态表 96 B
-- 新增叠加模块 `src/weekday.rs`（`lib.rs` 仅加 `mod weekday;` 一行，未改动任何核心算法）：为 `DateTime<const OFFSET_MS: i64>` 提供 `pub const fn weekday() -> u8`（1 = 周一 … 7 = 周日），以 `2000-03-01`（周三）为第 0 天按 7 天循环推算，直接复用 `as_duration().as_days()`，O(1)、无循环、无查表、零分配；附 3 个单元测试 + 1 个 doctest
-- 验证：8 种 feature 组合测试全绿（121 / 114 / 115 + doctest 各 2），clippy 两条路径无警告
+- `duration.rs` 的 `MS_PER_DAY` / `MS_PER_WEEK` 保持模块内私有 `const`（曾短暂设 `pub(crate)` 供 `weekday.rs` 共享，后因 `Duration::day_of_week()` / `as_weeks()` 承接而收回）
+- 新增叠加模块 `src/weekday.rs`（`lib.rs` 仅加 `mod weekday;` 与 `pub use weekday::Weekday;`，未改动任何核心算法）：
+  - 导出带时区泛型的 `#[repr(i64)] pub enum Weekday<const OFFSET_MS: i64> { Monday = 0, …, Sunday = 6 }`（ISO 周一开局、数学 0 起步，直接 `as i64` 取序号）
+  - `DateTime<OFFSET_MS>` 新增公开关联常量 `WEEK_ANCHOR: Self = Self::from_ymd(2000, 2, 28)`，显式声明周循环零点为本地周一 `2000-02-28 00:00:00.000`（即 `2000-03-01` 周三基准点前移 2 天）
+  - `duration.rs` 字段提取区新增 `pub const fn day_of_week(&self) -> i64`（`self.ms.rem_euclid(MS_PER_WEEK) / MS_PER_DAY`，一周内第 0..=6 天，纯时长周内天序、与星期几无关，与已有 `as_weeks()` 配套）
+  - `pub const fn weekday(self) -> Weekday<OFFSET_MS>`（按值传参，时区泛型与来源 `DateTime` 一致）：复用 `self.diff(Self::WEEK_ANCHOR).day_of_week()` + 私有 `Weekday::from_index()` 常量 `match` 映射枚举
+  - `pub const fn iso_ywd(self) -> (i64, i64, Weekday<OFFSET_MS>)`：同一 `Duration` 上 `day_of_week()` 取余得星期、`as_weeks()` 整除得周一序号；本周周四用 `self.d(3 - dow).year()` 定 ISO 周年，以含 1 月 4 日的那一周为第 1 周，返回 `(iso_year, week, Weekday<OFFSET_MS>)`
+  - 全程复用 `Duration::day_of_week()` / `as_weeks()`，O(1)、无循环、无查表、零分配；因 Rust 不允许整数 `as` 转枚举且本库 `forbid(unsafe_code)`，用常量 `match`（0..=6 逐一列出，非法值 `panic!`；无 unsafe）；附 7 个单元测试 + 3 个 doctest（含 `compile_fail` 校验时区泛型不匹配）
+- `Duration` 字段提取方法按 `day_of_week()` 的 `<单位>_of_<更大单位>` 规则更名：`hour()` → `hour_of_day()`、`minute()` → `minute_of_hour()`、`second()` → `second_of_minute()`、`millis()` → `millis_of_second()`；旧名以 `#[deprecated(note = "...")]` 保留（可用，调用时编译期提示），库内 `with_*` 与 `DateTime` 字段转发已迁至新名，`DateTime` 自身方法名不变
+- `Duration` 重置方法新增 `pub const fn with_day_of_week(self, day_of_week: i64) -> Self`（`day_of_week` 为 `0..=6`，0 表示一周内第 0 天，带 `debug_assert!`）：`self.d(day_of_week - self.day_of_week())`，与 `day_of_week()` 提取方法及 `with_hour()` 等重置方法对称，仅重置纯时长在 7 天周期内的天序、保留周数与日内时间，与星期几无关（避免与带时区泛型的 `DateTime::weekday()` / `Weekday` 撞名）
+- 同步更新 lib.rs 顶部说明、README.md / readme_cn.md 特性条目
 
 ---
 

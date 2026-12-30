@@ -5,7 +5,7 @@
 - crates.io：<https://crates.io/crates/const-time>
 - docs.rs：<https://docs.rs/const-time>
 - GitHub：<https://github.com/liuyuan77/const-time>
-- 当前版本：**1.2.2**（2026-12-16）
+- 当前版本：**1.3.0**（2026-12-30）
 - MSRV：Rust 1.70
 
 ## 为什么选 const-time
@@ -21,14 +21,14 @@
 
 ```toml
 [dependencies]
-const-time = "1.2"
+const-time = "1.3"
 ```
 
 纯 `no_std` 构建：
 
 ```toml
 [dependencies]
-const-time = { version = "1.2", default-features = false }
+const-time = { version = "1.3", default-features = false }
 ```
 
 ## 30 秒上手
@@ -57,7 +57,7 @@ assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
 
 | 模式 | 配置 | 能力 |
 | --- | --- | --- |
-| 默认 `std` | `const-time = "1.2"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
+| 默认 `std` | `const-time = "1.3"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
 | 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API；全部 const 运算、时区转换、字节日期 API 可用 |
 | `no_std` + Win32 | `features = ["win32"]` | Windows 下用 `GetSystemTimePreciseAsFileTime` 取当前时间，零依赖 |
 
