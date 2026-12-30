@@ -14,6 +14,8 @@
 - **时区即类型**：`DateTime<const OFFSET_MS: i64>` 把时区偏移作为参数，编译期保证时区正确，不需要运行时查表。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（目标时区当地读数），拷贝即赋值。
 - **物理与历法分离**：`Duration` 是精确毫秒，`Period` 是按日历计算的年月；一个月有 28～31 天，不会被当成固定毫秒数。
+- **星期几与 ISO 周 O(1)**：以显式常量 `DateTime::WEEK_ANCHOR`（当地 `2000-02-28 00:00:00.000`，周一）为锚点，`weekday(self) -> Weekday<OFFSET_MS>` 与 `iso_ywd(self)` 在 `i64` 毫秒域取余/整除直接得出；`#[repr(i64)]` 枚举 `Monday = 0 … Sunday = 6`，星期同样绑定时区泛型、全 const、无查表。
+- **时间与内存开销极小**：核心运算全为 O(1)——无循环、无递归、零堆分配；`DateTime` 仅 8 字节，`TimeRange` 16 字节，唯一的静态表 96 字节。
 - **零依赖、no_std**：核心只依赖 `core`；`std` 只用于 `now()` 与 `String` 格式化，另有 Windows 平台 `win32` 优化。
 - **小而可审计**：代码量小、模块直接、无宏魔法、无第三方依赖。
 
@@ -69,7 +71,7 @@ Windows 目标上 `std` 与 `win32` 同时开启时 `win32` 优先（`now()` 走
 
 ```bash
 cargo run --example const_magic   # 编译期计算：提醒、季度推算、倒计时、时区转换
-cargo run --example basics        # 构造、读取、运算、区间
+cargo run --example basics        # 构造、读取、运算、区间、星期几与 ISO 周
 cargo run --example timezones     # 北京 / UTC / 纽约 / 印度 / 东京，含跨日换算
 cargo run --example dates_bytes   # 字节日期、扩展年份、往返解析
 ```

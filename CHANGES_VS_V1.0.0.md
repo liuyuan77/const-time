@@ -650,7 +650,7 @@ index a3cbf74..c50ad62 100644
 - `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；1.2.1 及之前版本仍显示旧的中文描述，自本版本起更新
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
-## 1.3.0 星期几与 ISO 周、低资源说明（本地未发布）
+## 1.3.0 星期几与 ISO 周、低资源说明（2026-12-30 已发布）
 
 - 版本升至 `1.3.0`（`Cargo.toml` / `Cargo.lock`）；因新增 `weekday()` / `iso_ywd()` / `Weekday` 等公开 API，README / readme_cn.md / INTRO_MSDN.md / lib.rs 中的版本约束由 `"1.2"` 更新为 `"1.3"`
 - README.md / readme_cn.md 补充「时间与内存开销极小」核心特点，并新增 **Performance and footprint / 性能与资源占用** 章节：核心操作 O(1)、无循环/无递归/无堆分配、`DateTime` 8 B / `TimeRange` 16 B / 唯一静态表 96 B
@@ -665,43 +665,5 @@ index a3cbf74..c50ad62 100644
 - `Duration` 字段提取方法按 `day_of_week()` 的 `<单位>_of_<更大单位>` 规则更名：`hour()` → `hour_of_day()`、`minute()` → `minute_of_hour()`、`second()` → `second_of_minute()`、`millis()` → `millis_of_second()`；旧名以 `#[deprecated(note = "...")]` 保留（可用，调用时编译期提示），库内 `with_*` 与 `DateTime` 字段转发已迁至新名，`DateTime` 自身方法名不变
 - `Duration` 重置方法新增 `pub const fn with_day_of_week(self, day_of_week: i64) -> Self`（`day_of_week` 为 `0..=6`，0 表示一周内第 0 天，带 `debug_assert!`）：`self.d(day_of_week - self.day_of_week())`，与 `day_of_week()` 提取方法及 `with_hour()` 等重置方法对称，仅重置纯时长在 7 天周期内的天序、保留周数与日内时间，与星期几无关（避免与带时区泛型的 `DateTime::weekday()` / `Weekday` 撞名）
 - 同步更新 lib.rs 顶部说明、README.md / readme_cn.md 特性条目
-
----
-
-## 新增文件 `REPO_METADATA.md`
-
-> 未跟踪文件，完整内容如下。
-
-```markdown
-# GitHub 仓库元数据（待手动填入）
-
-> 用途：`github.com/liuyuan77/const-time` 仓库首页右侧 About 区域的 Description 与 Topics。
-> 填写后 `user:liuyuan77 const-time` 或直接按关键词搜索都能命中。
-
-## Description（英文，推荐）
-
-```
-Zero-dependency, no_std, const-first date & time library for Rust. Compile-time datetime arithmetic, timezone as a const generic type, exact calendar months, ISO formatting — all usable in const items.
-```
-
-## Description（中文备选）
-
-```
-零依赖、no_std、全 const 的 Rust 日期时间库：编译期日期运算、时区即类型、按日历精确计算年月、ISO 格式化，可直接写进 const 常量。
-```
-
-## Topics（建议 13 个，小写 + 连字符，单个 ≤ 35 字符）
-
-```
-rust  datetime  date  time  const  const-fn  compile-time  timezone  calendar  duration  zero-dependency  const-generics  no-std
-```
-
-## 一句话卖点（README 首行 / 分享用）
-
-> 编译期算完，运行时零开销 —— 零依赖、no_std、全 const 的 Rust 日期时间库。
-
-## 填写路径
-
-仓库首页 → About 区域右侧齿轮图标 → 填 Description 和 Topics → Save changes。
-
-```
+- 2026-12-30 13:17:03（北京时间）`cargo publish` 发布成功；docs.rs 1.3.0 构建成功，本周（12-30 → 01-05）发布额度已用尽，下一窗口 01-06 周三起
+- 发布后文档与示例同步（仅工作区改动，未提交）：`examples/basics.rs` 新增第 6) 段演示 `Weekday<{ Timezone::BEIJING }>`、`iso_ywd()` 与 `to_timezone::<{ Timezone::UTC }>()` 的跨日星期差异；`INTRO_MSDN.md`「为什么选 const-time」补「星期几与 ISO 周 O(1)」与「时间与内存开销极小」两条，示例清单的 `basics` 说明同步；移除临时备忘 `REPO_METADATA.md`（原「新增文件 `REPO_METADATA.md`」一节随之删除）

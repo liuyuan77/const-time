@@ -1,8 +1,8 @@
-//! 基础用法：构造、读取、运算、格式化
+//! 基础用法：构造、读取、运算、格式化、星期几与 ISO 周
 //!
 //! 运行：`cargo run --example basics`
 
-use const_time::{BeijingDateTime, Duration, Period, TimeRange};
+use const_time::{BeijingDateTime, Duration, Period, TimeRange, Timezone, Weekday};
 
 fn main() {
     // 1) 三种构造方式
@@ -41,4 +41,16 @@ fn main() {
     println!("时长:          {} 小时", range.duration().as_hours());
     println!("含起点:        {}", range.contains(dt));
     println!("含终点:        {}", range.contains(dt.add(Duration::from_days(1))));
+
+    // 6) 星期几与 ISO 8601 周（0 = 周一 … 6 = 周日；全 const、O(1)）
+    let wd: Weekday<{ Timezone::BEIJING }> = dt.weekday();
+    let (iso_year, iso_week, iso_wd) = dt.iso_ywd();
+    println!("\n星期几:        {:?} ({})", wd, wd as i64);
+    println!("ISO 周:        {:04}-W{:02}-{}", iso_year, iso_week, iso_wd as i64 + 1);
+
+    // Weekday<OFFSET_MS> 绑定时区语境：同一时刻换到 UTC，本地日期与星期可能差一天
+    let early = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
+    let early_utc = early.to_timezone::<{ Timezone::UTC }>();
+    println!("北京凌晨:      {} {:?}", early.to_date_string(), early.weekday());
+    println!("同一时刻 UTC:  {} {:?}", early_utc.to_date_string(), early_utc.weekday());
 }
