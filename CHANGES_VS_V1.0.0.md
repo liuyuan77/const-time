@@ -650,6 +650,12 @@ index a3cbf74..c50ad62 100644
 - `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；1.2.1 及之前版本仍显示旧的中文描述，自本版本起更新
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
+## 1.2.2 之后的本地未发布改动
+
+- README.md / readme_cn.md 补充「时间与内存开销极小」核心特点，并新增 **Performance and footprint / 性能与资源占用** 章节：核心操作 O(1)、无循环/无递归/无堆分配、`DateTime` 8 B / `TimeRange` 16 B / 唯一静态表 96 B
+- 新增叠加模块 `src/weekday.rs`（`lib.rs` 仅加 `mod weekday;` 一行，未改动任何核心算法）：为 `DateTime<const OFFSET_MS: i64>` 提供 `pub const fn weekday() -> u8`（1 = 周一 … 7 = 周日），以 `2000-03-01`（周三）为第 0 天按 7 天循环推算，直接复用 `as_duration().as_days()`，O(1)、无循环、无查表、零分配；附 3 个单元测试 + 1 个 doctest
+- 验证：8 种 feature 组合测试全绿（121 / 114 / 115 + doctest 各 2），clippy 两条路径无警告
+
 ---
 
 ## 新增文件 `REPO_METADATA.md`

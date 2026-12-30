@@ -15,6 +15,7 @@
 //! - 所有构造、字段读写、运算均为 `const fn`，可在 `const` 上下文中使用
 //! - **固定当地时间语义，不绑定具体时区**：`DateTime<const OFFSET_MS: i64>` 内部存的是 `OFFSET_MS` 指定时区的本地读数，时区由 const 泛型参数确定，编译期保证正确；`Timezone::*` 提供常用偏移常量，任意时区都可直接用该泛型参数表达
 //! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（该泛型参数对应时区的当地时间）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
+//! - `weekday()` 直接从该基准点（周三）起按 7 天循环 O(1) 推算星期几（1 = 周一 … 7 = 周日），无循环、无查表
 //!
 //! # Cargo features
 //!
@@ -85,6 +86,7 @@ mod duration_float;
 mod period;
 mod range;
 mod timezone;
+mod weekday;
 
 pub use datetime::{BeijingDateTime, DateTime, DefaultDateTime, UtcDateTime};
 pub use duration::Duration;

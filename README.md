@@ -17,6 +17,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
 - **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
+- **Weekday in O(1):** `weekday()` (1 = Mon … 7 = Sun) comes straight from the 7-day cycle starting at the `2000-03-01` epoch (a Wednesday) — one division, no lookup table.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
 
 ## Why const-time
