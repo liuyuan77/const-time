@@ -16,6 +16,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Const-first:** construction, field access, arithmetic, and formatting are mostly `const fn`, so they can be used in `const` items.
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
+- **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
 
 ## Why const-time
@@ -160,6 +161,37 @@ const-time = { version = "1.2", features = ["tz-utc"] }
 - Chained offsets use SI unit symbols: `.d()` `.h()` `.min()` `.s()` `.ms()`, and calendar `.y()` `.m()`
 - Month crossing is computed precisely over a 400-year cycle, including leap years; `cross()` shifts by calendar months/years exactly, preserving the intra-month offset, so elapsed days depend on actual month lengths (28–31 days)
 - Supports `+` / `-` operator overloading, `Sum`, and const comparisons (`lt` / `le` / `eq`)
+
+## Performance and footprint
+
+**Time — O(1) for all core operations.** Construction, field access, `split()`, arithmetic, timezone conversion, comparisons, and range checks are constant-time integer operations:
+
+| Operation | Complexity | Work |
+| --- | --- | --- |
+| `from_duration` / `add` / `sub` / `diff` / comparisons / `to_timezone` | O(1) | one `i64` add, subtract, or compare |
+| `from_period` | O(1) | one divide/remainder by 4800 + 12-entry `MONTH_DAYS` lookup |
+| `split()` (`year` / `month` / `day` / `ymd`) | O(1) | average-month estimate + at most two `from_period` calls; no loop, no recursion |
+| `ymd_hms` / `cross` / `with_*` | O(1) | one `split` + constant-time modulo |
+| `Duration` / `Period` / `TimeRange` | O(1) | single `i64` / two comparisons |
+| `to_compact_date` / `to_iso_date` / `from_compact_date` | O(1) | fixed width, year digits written/parsed by unrolling |
+| `to_iso_date_ext::<N>` | O(N), `N ≤ 16` | fixed stack buffer; bounded year digits (≤ 10) |
+| `from_iso_date_ext::<N>` | O(N) | single pass over the input bytes; linear is optimal; stops after 20 year digits |
+| `now()` | O(1) | one system call (or Win32 clock read) |
+
+The only loops in the library live in the ISO byte-string helpers (`to_iso_date_ext` / `from_iso_date_ext`), with bounded iterations (≤ 20 digits); all calendar math is table lookup and arithmetic. The only heap allocation is the single `String` returned by the `std`-only `to_*_string()` helpers.
+
+**Memory — minimal representation.** No heap allocation, no reference counting, no dynamic containers in the core APIs:
+
+| Type / data | Size | Notes |
+| --- | --- | --- |
+| `DateTime<OFFSET>` | **8 B** | one `i64` millisecond reading, `Copy` |
+| `Duration` / `Period` | **8 B** | one `i64` |
+| `TimeRange<OFFSET>` | **16 B** | two `DateTime` values |
+| `Timezone` | **0 B** | zero-sized type; all offsets are associated constants |
+| Byte-date buffer | ≤ 16 B | stack `[u8; N]` |
+| Static lookup table | 96 B | `MONTH_DAYS: [i64; 12]`, the only static data |
+
+8 bytes is the minimum for an `i64`-millisecond instant, so both time and space are at the practical lower bound for this model.
 
 ## License
 
