@@ -29,6 +29,46 @@ pub struct Duration {
 }
 
 impl Duration {
+    // ===== 对齐 std::time::Duration 的关联常量 =====
+
+    /// 零时长，与 `std::time::Duration::ZERO` 对应
+    pub const ZERO: Self = Self { ms: 0 };
+    /// 最大时长（有符号 `i64` 毫秒上界）
+    pub const MAX: Self = Self { ms: i64::MAX };
+    /// 最负时长
+    pub const MIN: Self = Self { ms: i64::MIN };
+
+    // ===== 对齐 std::time::Duration 的构造（亚毫秒截断到 ms，详见各方法） =====
+
+    /// 由秒与纳秒创建；`nanos` 向秒进位后**亚毫秒部分截断到毫秒**（最小刻度 1 ms）。
+    /// 超出 `i64` 毫秒范围时 panic。
+    pub const fn new(secs: u64, nanos: u32) -> Self {
+        let total = (secs as i128) * MS_PER_SEC as i128 + (nanos / 1_000_000) as i128;
+        assert!(total <= i64::MAX as i128, "overflow when constructing Duration");
+        Self { ms: total as i64 }
+    }
+
+    /// 由微秒创建，截断到毫秒（不足 1 ms 的部分丢弃）
+    pub const fn from_micros(micros: u64) -> Self {
+        let ms = (micros / 1_000) as i128;
+        assert!(ms <= i64::MAX as i128, "overflow when converting micros to Duration");
+        Self { ms: ms as i64 }
+    }
+
+    /// 由纳秒创建，截断到毫秒（不足 1 ms 的部分丢弃）
+    pub const fn from_nanos(nanos: u64) -> Self {
+        let ms = (nanos / 1_000_000) as i128;
+        assert!(ms <= i64::MAX as i128, "overflow when converting nanos to Duration");
+        Self { ms: ms as i64 }
+    }
+
+    /// 由 `u128` 纳秒创建，截断到毫秒（超出 `i64` 毫秒范围时 panic）
+    pub const fn from_nanos_u128(nanos: u128) -> Self {
+        let ms = nanos / 1_000_000;
+        assert!(ms <= i64::MAX as u128, "overflow when converting u128 nanos to Duration");
+        Self { ms: ms as i64 }
+    }
+
     // ===== 构造方法 =====
     pub const fn from_millis(ms: i64) -> Self { Self { ms } }
     pub const fn from_secs(secs: i64) -> Self { Self { ms: secs * MS_PER_SEC } }
@@ -184,6 +224,95 @@ impl Duration {
     }
 }
 
+// ============================================================
+// 对齐 std::time::Duration 的读取与安全运算（非破坏性扩展）
+// 注意：本类型最小刻度为 1 ms 且允许负值；亚毫秒构造会截断，
+// 负值调用 std 风格无符号读取方法时按 rem_euclid 定义返回非负亚秒部分。
+// 需要纳秒无损精度请使用 crate::DurationNs。
+// ============================================================
+impl Duration {
+    /// 亚秒毫秒部分（0..1000，基于 `rem_euclid`，负时长也落在非负区间）
+    pub const fn subsec_millis(&self) -> u32 {
+        self.ms.rem_euclid(MS_PER_SEC) as u32
+    }
+
+    /// 亚秒微秒部分（0..1_000_000，始终为 1000 的倍数）
+    pub const fn subsec_micros(&self) -> u32 {
+        self.subsec_millis() * 1_000
+    }
+
+    /// 亚秒纳秒部分（0..1_000_000_000，始终为 1_000_000 的倍数）
+    pub const fn subsec_nanos(&self) -> u32 {
+        self.subsec_millis() * 1_000_000
+    }
+
+    /// 总微秒数（用 `i128` 避免 `i64` 毫秒乘法溢出）
+    pub const fn as_micros(&self) -> i128 {
+        (self.ms as i128) * 1_000
+    }
+
+    /// 总纳秒数（用 `i128` 避免 `i64` 毫秒乘法溢出）
+    pub const fn as_nanos(&self) -> i128 {
+        (self.ms as i128) * 1_000_000
+    }
+
+    /// 绝对差值；两端跨越 `i64::MIN`/`i64::MAX` 导致结果超界时饱和到 `MAX`
+    pub const fn abs_diff(self, other: Self) -> Self {
+        let d = self.ms.abs_diff(other.ms);
+        if d > i64::MAX as u64 {
+            Self::MAX
+        } else {
+            Self { ms: d as i64 }
+        }
+    }
+
+    pub const fn checked_add(self, rhs: Self) -> Option<Self> {
+        match self.ms.checked_add(rhs.ms) {
+            Some(ms) => Some(Self { ms }),
+            None => None,
+        }
+    }
+
+    pub const fn saturating_add(self, rhs: Self) -> Self {
+        Self { ms: self.ms.saturating_add(rhs.ms) }
+    }
+
+    /// 结果为负时返回 `None`（与 `std::time::Duration::checked_sub` 对齐）
+    pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
+        match self.ms.checked_sub(rhs.ms) {
+            Some(ms) if ms >= 0 => Some(Self { ms }),
+            _ => None,
+        }
+    }
+
+    /// 结果为负时返回 `ZERO`（与 `std::time::Duration::saturating_sub` 对齐）
+    pub const fn saturating_sub(self, rhs: Self) -> Self {
+        let ms = self.ms.saturating_sub(rhs.ms);
+        Self { ms: if ms < 0 { 0 } else { ms } }
+    }
+
+    pub const fn checked_mul(self, rhs: u32) -> Option<Self> {
+        match self.ms.checked_mul(rhs as i64) {
+            Some(ms) => Some(Self { ms }),
+            None => None,
+        }
+    }
+
+    pub const fn saturating_mul(self, rhs: u32) -> Self {
+        Self { ms: self.ms.saturating_mul(rhs as i64) }
+    }
+
+    pub const fn checked_div(self, rhs: u32) -> Option<Self> {
+        if rhs == 0 {
+            return None;
+        }
+        match self.ms.checked_div(rhs as i64) {
+            Some(ms) => Some(Self { ms }),
+            None => None,
+        }
+    }
+}
+
 // ===== 运算符重载 =====
 impl Add<Duration> for Duration {
     type Output = Self;
@@ -219,6 +348,18 @@ impl AddAssign<Duration> for Duration {
 impl SubAssign<Duration> for Duration {
     fn sub_assign(&mut self, rhs: Duration) {
         self.ms -= rhs.ms;
+    }
+}
+
+impl core::ops::MulAssign<i64> for Duration {
+    fn mul_assign(&mut self, rhs: i64) {
+        self.ms *= rhs;
+    }
+}
+
+impl core::ops::DivAssign<i64> for Duration {
+    fn div_assign(&mut self, rhs: i64) {
+        self.ms /= rhs;
     }
 }
 
@@ -531,5 +672,48 @@ mod tests {
         assert_eq!(d.as_hms_ms_signed(),          (1, 2, 30, 15, 500));
         assert_eq!((-d).as_hms_ms_signed(),       (-1, 2, 30, 15, 500));
         assert_eq!(Duration::zero().as_hms_ms_signed(), (0, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn test_std_aligned_constants_and_constructors() {
+        assert_eq!(Duration::ZERO, Duration::zero());
+        assert_eq!(Duration::MAX.as_millis(), i64::MAX);
+        assert_eq!(Duration::new(1, 1_500_000_000).as_millis(), 2500);
+        assert_eq!(Duration::from_micros(1500).as_millis(), 1);
+        assert_eq!(Duration::from_nanos(1_500_000).as_millis(), 1);
+        assert_eq!(Duration::from_nanos_u128(2_999_999).as_millis(), 2);
+    }
+
+    #[test]
+    fn test_std_aligned_accessors() {
+        let d = Duration::from_millis(1500);
+        assert_eq!(d.subsec_millis(), 500);
+        assert_eq!(d.subsec_micros(), 500_000);
+        assert_eq!(d.subsec_nanos(), 500_000_000);
+        assert_eq!(d.as_micros(), 1_500_000);
+        assert_eq!(d.as_nanos(), 1_500_000_000);
+        let neg = Duration::from_millis(-1);
+        assert_eq!(neg.subsec_millis(), 999);
+        assert_eq!(neg.as_nanos(), -1_000_000);
+    }
+
+    #[test]
+    fn test_std_aligned_checked_saturating() {
+        assert_eq!(Duration::from_secs(1).checked_add(Duration::from_secs(2)), Some(Duration::from_secs(3)));
+        assert_eq!(Duration::MAX.checked_add(Duration::from_millis(1)), None);
+        assert_eq!(Duration::MAX.saturating_add(Duration::from_millis(1)), Duration::MAX);
+        assert_eq!(Duration::from_millis(1).checked_sub(Duration::from_millis(2)), None);
+        assert_eq!(Duration::from_millis(1).saturating_sub(Duration::from_millis(2)), Duration::ZERO);
+        assert_eq!(Duration::from_secs(1).checked_mul(3), Some(Duration::from_secs(3)));
+        assert_eq!(Duration::checked_div(Duration::from_secs(1), 0), None);
+        assert_eq!(Duration::from_secs(3).abs_diff(Duration::from_secs(1)), Duration::from_secs(2));
+    }
+
+    #[test]
+    fn test_mul_div_assign() {
+        let mut d = Duration::from_secs(2);
+        d *= 3;
+        d /= 2;
+        assert_eq!(d, Duration::from_secs(3));
     }
 }

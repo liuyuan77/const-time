@@ -19,6 +19,7 @@
 - **时间与内存开销极小**：核心操作全部 **O(1)**——无循环、无递归、无堆分配；`DateTime` 仅 **8 字节**，`TimeRange` **16 字节**，全库唯一静态查找表 96 字节。
 - **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> Weekday<OFFSET_MS>` 与 `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；`#[repr(i64)]`，`Monday = 0 … Sunday = 6`，与 `DateTime` 共用同一时区泛型，类型层面绑定时区语境、无查表。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
+- **双时长表示**：核心 `Duration` 为 `i64` 毫秒（8 B、紧凑）；补充类型 `DurationNs` 为 `i128` 纳秒（16 B），无损对标 `std::time::Duration`，提供 `ZERO`/`MAX`、checked/saturating 运算、浮点运算、`DisplaySeconds` 与 std 边界互转。
 
 ## 核心卖点：编译期算完，运行时零开销
 
@@ -133,6 +134,7 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 | --- | --- | --- |
 | `DateTime<OFFSET>` | 时间点 | `Duration`（毫秒，相对 2000-03-01） |
 | `Duration` | 精确时长 | `i64` 毫秒 |
+| `DurationNs` | 纳秒精度时长（对标 `std::time::Duration`） | `i128` 纳秒 |
 | `Period` | 历法时段 | `i64` 月数 |
 | `TimeRange<OFFSET>` | 左闭右开区间 | 两个 `DateTime` |
 | `Timezone` | 时区偏移常量 | `i64` 毫秒 |
@@ -148,6 +150,23 @@ use const_time::{Timezone, DEFAULT_OFFSET_MS, DefaultDateTime};
 assert_eq!(Timezone::DEFAULT, DEFAULT_OFFSET_MS);
 const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 ```
+
+### 纳秒精度时长（`DurationNs`）
+
+`Duration` 保持 8 B / 毫秒刻度；需要纳秒无损或对齐 `std::time::Duration` API 时使用补充类型 `DurationNs`（`i128` 纳秒，16 B）：
+
+```rust
+use const_time::{Duration, DurationNs};
+
+const D: DurationNs = DurationNs::from_nanos(1_000_000_001);
+assert_eq!((D.as_secs(), D.subsec_nanos()), (1, 1));
+assert_eq!(DurationNs::MAX, DurationNs::new(u64::MAX, 999_999_999));
+
+let exact: DurationNs = Duration::from_millis(1500).into();
+assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));
+```
+
+`std` feature 下提供 `From<std::time::Duration> for DurationNs`、`TryFrom<DurationNs> for std::time::Duration`，以及 `Instant` / `SystemTime` 对 `DurationNs` 的 `+` / `-` 支持。
 
 ```toml
 # 默认时区切到 UTC（两个 tz feature 同时开启时 tz-utc 优先）
@@ -185,6 +204,7 @@ const-time = { version = "1.3", features = ["tz-utc"] }
 | --- | --- | --- |
 | `DateTime<OFFSET>` | **8 B** | 一个 `i64` 毫秒读数，`Copy` |
 | `Duration` / `Period` | **8 B** | 一个 `i64` |
+| `DurationNs` | **16 B** | 一个 `i128` 纳秒（与 `std::time::Duration` 同尺寸） |
 | `TimeRange<OFFSET>` | **16 B** | 两个 `DateTime` |
 | `Timezone` | **0 B** | 零大小类型，全部偏移都是关联常量 |
 | 字节日期缓冲 | ≤ 16 B | 栈上 `[u8; N]` |

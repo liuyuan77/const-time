@@ -19,6 +19,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
 - **Weekday & ISO week in O(1):** anchored at the explicit constant date `DateTime::WEEK_ANCHOR` (local `2000-02-28 00:00:00.000`, Monday), `weekday(self) -> Weekday<OFFSET_MS>` and `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` compute from `self.diff(Self::WEEK_ANCHOR)` directly in the `i64` millisecond domain — remainder for the weekday, quotient for the ISO week number; `#[repr(i64)]` `Monday = 0 … Sunday = 6`, same const generic as its `DateTime`, timezone context bound at the type level, no lookup table.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
+- **Two duration representations:** `Duration` (`i64` ms, 8 B) is the compact core type; `DurationNs` (`i128` ns, 16 B) is an additive, lossless counterpart to `std::time::Duration` with full `const` support, `ZERO`/`MAX`, checked/saturating arithmetic, float ops, `DisplaySeconds`, and `From`/`TryFrom` conversions at std boundaries.
 
 ## Why const-time
 
@@ -135,6 +136,7 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 | --- | --- | --- |
 | `DateTime<OFFSET>` | point in time | `Duration` (milliseconds relative to `2000-03-01`) |
 | `Duration` | exact duration | `i64` milliseconds |
+| `DurationNs` | nanosecond-precise duration (`std::time::Duration` counterpart) | `i128` nanoseconds |
 | `Period` | calendar duration | `i64` months |
 | `TimeRange<OFFSET>` | half-open range | two `DateTime` values |
 | `Timezone` | timezone offset constants | `i64` milliseconds |
@@ -155,6 +157,23 @@ const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 # Default timezone = UTC (tz-utc wins if both are enabled)
 const-time = { version = "1.3", features = ["tz-utc"] }
 ```
+
+### Nanosecond-precise durations (`DurationNs`)
+
+`Duration` stays at 8 B / 1 ms resolution. When nanosecond fidelity or `std::time::Duration` API parity is needed, use the additive `DurationNs` (`i128` ns, 16 B):
+
+```rust
+use const_time::{Duration, DurationNs};
+
+const D: DurationNs = DurationNs::from_nanos(1_000_000_001);
+assert_eq!((D.as_secs(), D.subsec_nanos()), (1, 1));
+assert_eq!(DurationNs::MAX, DurationNs::new(u64::MAX, 999_999_999));
+
+let exact: DurationNs = Duration::from_millis(1500).into();
+assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));
+```
+
+`From<std::time::Duration> for DurationNs` and `TryFrom<DurationNs> for std::time::Duration` are available with the `std` feature, and `Add`/`Sub<DurationNs>` are implemented for `std::time::Instant` / `SystemTime`.
 
 ## Design conventions
 
@@ -187,6 +206,7 @@ The only loops in the library live in the ISO byte-string helpers (`to_iso_date_
 | --- | --- | --- |
 | `DateTime<OFFSET>` | **8 B** | one `i64` millisecond reading, `Copy` |
 | `Duration` / `Period` | **8 B** | one `i64` |
+| `DurationNs` | **16 B** | one `i128` nanoseconds (same size as `std::time::Duration`) |
 | `TimeRange<OFFSET>` | **16 B** | two `DateTime` values |
 | `Timezone` | **0 B** | zero-sized type; all offsets are associated constants |
 | Byte-date buffer | ≤ 16 B | stack `[u8; N]` |

@@ -47,7 +47,8 @@
 //! # 类型
 //!
 //! - [`DateTime`]：时间点（时刻），别名 [`BeijingDateTime`] / [`UtcDateTime`] / [`DefaultDateTime`]（随默认时区 feature 变化）
-//! - [`Duration`]：精确时长（物理单位，毫秒）
+//! - [`Duration`]：精确时长（物理单位，毫秒，8 B 紧凑表示）
+//! - [`DurationNs`]：纳秒精度时长（单个 `i128` 纳秒，16 B，对标 `std::time::Duration` 的无损补充类型；与 [`Duration`] 可显式互转）
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
 //! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
@@ -84,6 +85,7 @@ mod datetime;
 mod datetime_string;
 mod duration;
 mod duration_float;
+mod duration_ns;
 mod period;
 mod range;
 mod timezone;
@@ -91,6 +93,10 @@ mod weekday;
 
 pub use datetime::{BeijingDateTime, DateTime, DefaultDateTime, UtcDateTime};
 pub use duration::Duration;
+pub use duration_ns::{
+    DurationConversionError, DurationNs, DisplaySeconds, TryFromFloatSecsError, MAX_NANOS,
+    NANOS_PER_SEC,
+};
 pub use period::Period;
 pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
 pub use timezone::Timezone;
