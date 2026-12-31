@@ -23,7 +23,7 @@ fn main() {
     println!("Duration 构造: {}", from_dur.to_iso_string());
 
     // 2) 字段读取
-    println!("\n年/月/日:      {}/{}/{}", dt.year(), dt.month(), dt.day());
+    println!("\n年/月/日:      {}/{}/{}", dt.year(), dt.subyear_month().as_ordinal(), dt.day());
     println!("时/分/秒/毫秒: {}:{}:{}.{}", dt.hour(), dt.minute(), dt.second(), dt.millis());
 
     // 3) 精确时长偏移（物理单位，毫秒精确）

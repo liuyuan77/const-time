@@ -32,9 +32,9 @@
 //! |      | `now()` | 获取当前时间 |
 //! | 读取 | `ymd()` | 一次性获取年、月、日 |
 //! |      | `ymd_hms()` | 一次性获取年、月、日、时、分、秒、毫秒 |
-//! |      | `year()`, `month()`, `day()` | 单独获取各字段 |
+//! |      | `year()`, `subyear_month()`, `day()` | 单独获取各字段（`subyear_month()` 返回 [`Month`]） |
 //! |      | `hour()`, `minute()`, `second()`, `millis()` | 获取时间字段 |
-//! | 设置 | `with_year()`, `with_month()`, … | 链式设置字段 |
+//! | 设置 | `with_year()`, `with_subyear_month()`, … | 链式设置字段 |
 //! | 偏移 | `y()`, `m()`, `d()`, `h()`, … | 链式增减 |
 //! |      | `cross(period)` | 历法时段偏移（按日历精确计算，月长 28–31 天） |
 //! |      | `add(duration)` | 精确时长偏移 |
@@ -50,7 +50,7 @@
 //! |      | `+` / `-` | 运算符重载（Duration / Period） |
 
 use core::ops::{Add, Sub};
-use super::{Duration, Period, Timezone};
+use super::{Duration, Month, Period, Timezone};
 
 // ============================================================
 // 常量
@@ -188,7 +188,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     ///
     /// 开启 `win32` 且目标为 Windows 时提供；与 std 版互斥，同开时本实现优先
     /// （无论 `std` 是否开启），`now()` 走 `GetSystemTimePreciseAsFileTime`。
-    /// FILETIME 从 1601 基准换算，时区偏移由关联常量 [`Self::FILETIME_EPOCH`] 在编译期叠加。
+    /// FILETIME 从 1601 基准换算，时区偏移由内部常量 `FILETIME_EPOCH` 预先在编译期叠加。
     #[cfg(all(feature = "win32", target_os = "windows"))]
     pub fn now() -> DateTime<OFFSET_MS> {
         // Win32 高精度时钟：零依赖、仅供此处使用。
@@ -277,7 +277,16 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     
 
-    /// 获取年份
+    /// 获取年份（公历年，支持负数表示公元前）
+    ///
+    /// 内部绝对年月采用**虚拟 0 年**（0-based 年序号，等价于天文年份编号：`0` 年即公元前 1 年，
+    /// `-1` 年即公元前 2 年），而 1 月是当年的第 0 月，因此年份无需 ±1 调整：
+    /// `year()` 的返回值与 [`Self::from_ymd`] 传入的年份直接一致（如 `2026`），
+    /// 与 [`Self::subyear_month`] 的 0-based 月位共同构成无错位的 0-based 绝对年月坐标。
+    ///
+    /// 这也是年份不需要引入枚举、无需废弃数值入口的原因；相对地，月份因历史 1-based 读数
+    /// 与 0-based 月位并存，已收敛到 [`Month`] 枚举（见 [`Self::subyear_month`]），
+    /// 而日期全库统一 1-based（1–31）且无 0-based 对应方法，维持数值。
     pub const fn year(&self) -> i64 {
         let (period, _) = self.split();
         // 转换为绝对 Period（0-based）
@@ -286,11 +295,21 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         abs.as_years()
     }
 
-    /// 获取月份（1-12）
+    /// 获取月份（1-12，1-based 读数）
+    #[deprecated(note = "use `subyear_month() -> Month` instead; 1-based 读数可用 `.as_ordinal()`")]
     pub const fn month(&self) -> i64 {
+        self.subyear_month().as_ordinal()
+    }
+
+    /// 获取年内月份（0-based 枚举，与 [`Self::weekday`] 同口径）
+    ///
+    /// 返回带类型的 [`Month`]：`January = 0 … December = 11`，与
+    /// [`Self::with_subyear_month`] 配对；需要「第几个月」（1..=12）时用 [`Month::as_ordinal`]。
+    /// 与 [`crate::Period::subyear_month`] 同为 0-based 年内月位，可由
+    /// [`Month::from_index`] 与 `Period` 互转。
+    pub const fn subyear_month(&self) -> Month {
         let (period, _) = self.split();
-        let abs = BASE_STORAGE.add(period);
-        abs.month() + 1 // 0-based → 1-based: 0→1月, 11→12月
+        Month::from_index(BASE_STORAGE.add(period).subyear_month())
     }
 
     /// 获取日期（1-31）
@@ -300,20 +319,20 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     /// 获取小时（0-23）
-    pub const fn hour(&self) -> i64 { self.timestamp.hour_of_day() }
+    pub const fn hour(&self) -> i64 { self.timestamp.subday_hour() }
     /// 获取分钟（0-59）
-    pub const fn minute(&self) -> i64 { self.timestamp.minute_of_hour() }
+    pub const fn minute(&self) -> i64 { self.timestamp.subhour_minute() }
     /// 获取秒（0-59）
-    pub const fn second(&self) -> i64 { self.timestamp.second_of_minute() }
+    pub const fn second(&self) -> i64 { self.timestamp.subminute_second() }
     /// 获取毫秒（0-999）
-    pub const fn millis(&self) -> i64 { self.timestamp.millis_of_second() }
+    pub const fn millis(&self) -> i64 { self.timestamp.subsec_millis() as i64 }
 
     /// 获取年、月、日三元组（一次性计算，避免重复 split）
     pub const fn ymd(&self) -> (i64, i64, i64) {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
         let year = abs.as_years();
-        let month = abs.month() + 1; // 0-based → 1-based
+        let month = abs.subyear_month() + 1; // 0-based → 1-based
         let day = BASE_IN_MONTH.add(offset).as_days();
         (year, month, day)
     }
@@ -332,7 +351,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     pub const fn with_year(self, v: i64) -> Self {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
-        let month_0based = abs.month(); // 0-based
+        let month_0based = abs.subyear_month(); // 0-based
 
         // from_years(v) 定位到 v 年 0 月，m() 增量到目标月
         let new_period = Period::from_years(v)
@@ -342,10 +361,22 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         Self::from_period(new_period).add(offset)
     }
 
-    /// 设置月份（保留年、日、时间）
-    ///
-    /// v 为 1-based 输入（1-12），走输入路径用 BASE_CALENDAR 修正。
+    /// 设置月份（保留年、日、时间；1-based 输入 1-12）
+    #[deprecated(note = "use `with_subyear_month(Month)` instead")]
     pub const fn with_month(self, v: i64) -> Self {
+        self.set_month_ordinal(v)
+    }
+
+    /// 设置年内月份为指定 [`Month`]（保留年、日、时间）
+    ///
+    /// 与 [`Self::subyear_month`] 配对；`Month::January = 0 … Month::December = 11`，
+    /// 非法月份在类型层面即被排除。
+    pub const fn with_subyear_month(self, month: Month) -> Self {
+        self.set_month_ordinal(month.as_ordinal())
+    }
+
+    /// 1-based 月份设置的内部实现（1-12，走输入路径用 BASE_CALENDAR 修正）
+    const fn set_month_ordinal(self, v: i64) -> Self {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
         let year = abs.as_years();
@@ -697,7 +728,8 @@ mod tests {
             .ms(500);
 
         assert_eq!(dt.year(), 2026);
-        assert_eq!(dt.month(), 7);
+        assert_eq!(dt.subyear_month(), Month::July);
+        assert_eq!(dt.subyear_month().as_ordinal(), 7);
         assert_eq!(dt.day(), 11);
         assert_eq!(dt.hour(), 14);
         assert_eq!(dt.minute(), 30);
@@ -719,12 +751,12 @@ mod tests {
         // 验证单字段读取的正确性
         let dt = BeijingDateTime::from_ymd(2024, 1, 1);
         assert_eq!(dt.year(), 2024);
-        assert_eq!(dt.month(), 1);
+        assert_eq!(dt.subyear_month(), Month::January);
         assert_eq!(dt.day(), 1);
 
         let dt = BeijingDateTime::from_ymd(2024, 12, 31);
         assert_eq!(dt.year(), 2024);
-        assert_eq!(dt.month(), 12);
+        assert_eq!(dt.subyear_month(), Month::December);
         assert_eq!(dt.day(), 31);
     }
 
@@ -740,10 +772,20 @@ mod tests {
     }
 
     #[test]
-    fn test_with_month() {
+    fn test_with_subyear_month() {
+        const DT: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+        const DT2: BeijingDateTime = DT.with_subyear_month(Month::December);
+        assert_eq!(DT2.ymd_hms(), (2026, 12, 11, 14, 30, 0, 0));
+        assert_eq!(DT2.subyear_month(), Month::December);
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_deprecated_month_accessors() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
-        let dt2 = dt.with_month(12);
-        assert_eq!(dt2.ymd_hms(), (2026, 12, 11, 14, 30, 0, 0));
+        assert_eq!(dt.month(), 7);
+        assert_eq!(dt.month(), dt.subyear_month().as_ordinal());
+        assert_eq!(dt.with_month(12), dt.with_subyear_month(Month::December));
     }
 
     #[test]
@@ -1052,20 +1094,20 @@ mod tests {
     #[test]
     fn test_from_unix_duration() {
         // UNIX +0 → 北京 1970-01-01 08:00
-        let dt = BeijingDateTime::from_unix_duration(Duration::zero());
+        let dt = BeijingDateTime::from_unix_duration(Duration::ZERO);
         assert_eq!(dt.ymd_hms(), (1970, 1, 1, 8, 0, 0, 0));
         // UNIX +1 天 → 北京 1970-01-02 08:00
         let dt = BeijingDateTime::from_unix_duration(Duration::from_days(1));
         assert_eq!(dt.ymd_hms(), (1970, 1, 2, 8, 0, 0, 0));
         // UTC +0 → 1970-01-01 00:00
-        let dt = UtcDateTime::from_unix_duration(Duration::zero());
+        let dt = UtcDateTime::from_unix_duration(Duration::ZERO);
         assert_eq!(dt.ymd_hms(), (1970, 1, 1, 0, 0, 0, 0));
     }
 
     #[test]
     fn test_to_unix_duration() {
         let epoch_bj = BeijingDateTime::from_ymd(1970, 1, 1).h(8);
-        assert_eq!(epoch_bj.to_unix_duration(), Duration::zero());
+        assert_eq!(epoch_bj.to_unix_duration(), Duration::ZERO);
 
         let one_day_later = epoch_bj.add(Duration::from_days(1));
         assert_eq!(one_day_later.to_unix_duration(), Duration::from_days(1));

@@ -160,7 +160,7 @@ use const_time::{Duration, DurationNs};
 
 const D: DurationNs = DurationNs::from_nanos(1_000_000_001);
 assert_eq!((D.as_secs(), D.subsec_nanos()), (1, 1));
-assert_eq!(DurationNs::MAX, DurationNs::new(u64::MAX, 999_999_999));
+assert_eq!(DurationNs::MAX.as_nanos(), 18_446_744_073_709_551_615_999_999_999);
 
 let exact: DurationNs = Duration::from_millis(1500).into();
 assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));

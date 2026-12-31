@@ -8,7 +8,7 @@
 //! 统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域推算：
 //! 取余得星期几，整除得周一序号；ISO 年与周号再按「本周周四定 ISO 年、1 月 4 日所在周为第 1 周」求得。
 //! `Weekday<const OFFSET_MS: i64>` 与 `DateTime<OFFSET_MS>` 共用同一时区泛型参数，
-//! 在类型层面绑定星期所属的时区语境；复用 `Duration::day_of_week()` / `as_weeks()`，
+//! 在类型层面绑定星期所属的时区语境；复用 `Duration::subweek_day()` / `as_weeks()`，
 //! 全程 i64、无循环、无查表、零分配，O(1) 且 `const fn`。
 
 use crate::DateTime;
@@ -81,7 +81,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// let wrong: Weekday<{ Timezone::UTC }> = bj.weekday();
     /// ```
     pub const fn weekday(self) -> Weekday<OFFSET_MS> {
-        Weekday::from_index(self.diff(Self::WEEK_ANCHOR).day_of_week())
+        Weekday::from_index(self.diff(Self::WEEK_ANCHOR).subweek_day())
     }
 
     /// ISO 8601 周日期：`(iso_year, week, Weekday<OFFSET_MS>)`
@@ -109,7 +109,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// ```
     pub const fn iso_ywd(self) -> (i64, i64, Weekday<OFFSET_MS>) {
         let delta = self.diff(Self::WEEK_ANCHOR); // 起点对齐周一
-        let dow = delta.day_of_week(); // 0 = 周一 … 6 = 周日
+        let dow = delta.subweek_day(); // 0 = 周一 … 6 = 周日
         let q = delta.as_weeks();      // 自周一锚点起的周序号（整除）
 
         // ISO 周年 = 本周周四的公历年；dow 为 0..=6，故 3 - dow ∈ -3..=3

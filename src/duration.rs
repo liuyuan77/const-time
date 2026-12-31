@@ -38,15 +38,23 @@ impl Duration {
     /// 最负时长
     pub const MIN: Self = Self { ms: i64::MIN };
 
-    // ===== 对齐 std::time::Duration 的构造（亚毫秒截断到 ms，详见各方法） =====
+    /// 一毫秒（1 ms），对应 `std::time::Duration::MILLISECOND`
+    pub const MILLISECOND: Self = Self { ms: 1 };
+    /// 一秒（1_000 ms），对应 `std::time::Duration::SECOND`
+    pub const SECOND: Self = Self { ms: MS_PER_SEC };
+    /// 一分钟（60_000 ms），对应 `std::time::Duration::MINUTE`
+    pub const MINUTE: Self = Self { ms: MS_PER_MIN };
+    /// 一小时（3_600_000 ms），对应 `std::time::Duration::HOUR`
+    pub const HOUR: Self = Self { ms: MS_PER_HOUR };
+    /// 一天（86_400_000 ms），对应 `std::time::Duration::DAY`
+    pub const DAY: Self = Self { ms: MS_PER_DAY };
+    /// 一周（604_800_000 ms），对应 `std::time::Duration::WEEK`
+    ///
+    /// 最小刻度为 1 ms，`NANOSECOND` / `MICROSECOND` 无法无损表示，
+    /// 需要亚毫秒单位请使用 [`crate::DurationNs`] 的同名常量。
+    pub const WEEK: Self = Self { ms: MS_PER_WEEK };
 
-    /// 由秒与纳秒创建；`nanos` 向秒进位后**亚毫秒部分截断到毫秒**（最小刻度 1 ms）。
-    /// 超出 `i64` 毫秒范围时 panic。
-    pub const fn new(secs: u64, nanos: u32) -> Self {
-        let total = (secs as i128) * MS_PER_SEC as i128 + (nanos / 1_000_000) as i128;
-        assert!(total <= i64::MAX as i128, "overflow when constructing Duration");
-        Self { ms: total as i64 }
-    }
+    // ===== 对齐 std::time::Duration 的构造（亚毫秒截断到 ms，详见各方法） =====
 
     /// 由微秒创建，截断到毫秒（不足 1 ms 的部分丢弃）
     pub const fn from_micros(micros: u64) -> Self {
@@ -76,7 +84,6 @@ impl Duration {
     pub const fn from_hours(hours: i64) -> Self { Self { ms: hours * MS_PER_HOUR } }
     pub const fn from_days(days: i64) -> Self { Self { ms: days * MS_PER_DAY } }
     pub const fn from_weeks(weeks: i64) -> Self { Self { ms: weeks * MS_PER_WEEK } }
-    pub const fn zero() -> Self { Self { ms: 0 } }
     // ===== 便捷构造方法 =====
     pub const fn from_hms(hours: i64, minutes: i64, seconds: i64) -> Self {
         Self::from_hours(hours).min(minutes).s(seconds)
@@ -140,87 +147,84 @@ impl Duration {
     // 字段提取方法（一周内的天 0-6 / 一天内的值 0-23 / 0-59 / 0-999）
     // ============================================================
 
-    /// 获取一周内的第几天（0-6，0 表示第 0 天；与 [`Self::as_weeks`] 配套）
+    /// 一周内的天序（0..=6，0 表示第 0 天；与 [`Self::as_weeks`] 配套）
     ///
-    /// 这是纯时长在 7 天周期内的天序（从 [`Self::zero`] 所在的第 0 天起算），
+    /// 这是纯时长在 7 天周期内的天序（从 [`Self::ZERO`] 所在的第 0 天起算），
     /// 与具体日期的星期几无关；星期几由 [`crate::DateTime::weekday`] 结合时区计算。
-    pub const fn day_of_week(&self) -> i64 {
+    pub const fn subweek_day(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_WEEK) / MS_PER_DAY
     }
 
-    /// 获取一天内的小时数（0-23；与 [`Self::as_days`] 配套）
-    pub const fn hour_of_day(&self) -> i64 {
+    /// 一天内的小时数（0..=23；与 [`Self::as_days`] 配套）
+    pub const fn subday_hour(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_DAY) / MS_PER_HOUR
     }
 
-    /// 获取一小时内的分钟数（0-59；与 [`Self::as_hours`] 配套）
-    pub const fn minute_of_hour(&self) -> i64 {
+    /// 一小时内的分钟数（0..=59；与 [`Self::as_hours`] 配套）
+    pub const fn subhour_minute(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_HOUR) / MS_PER_MIN
     }
 
-    /// 获取一分钟内的秒数（0-59；与 [`Self::as_mins`] 配套）
-    pub const fn second_of_minute(&self) -> i64 {
+    /// 一分钟内的秒数（0..=59；与 [`Self::as_mins`] 配套）
+    pub const fn subminute_second(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_MIN) / MS_PER_SEC
     }
 
-    /// 获取一秒内的毫秒数（0-999；与 [`Self::as_secs`] 配套）
-    pub const fn millis_of_second(&self) -> i64 {
-        self.ms.rem_euclid(MS_PER_SEC)
-    }
+    // 一秒内的毫秒部分由 std 对齐的 [`Self::subsec_millis`]（0..1000, u32）提供。
 
     // ===== 旧名称兼容（保留可用，编译期给出过时提示）=====
 
-    /// 已更名为 [`Self::hour_of_day`]，与 [`Self::day_of_week`] 命名规则统一
-    #[deprecated(note = "use `hour_of_day` instead, consistent with `day_of_week`")]
-    pub const fn hour(&self) -> i64 { self.hour_of_day() }
+    /// 已更名为 [`Self::subday_hour`]
+    #[deprecated(note = "use `subday_hour` instead")]
+    pub const fn hour(&self) -> i64 { self.subday_hour() }
 
-    /// 已更名为 [`Self::minute_of_hour`]，与 [`Self::day_of_week`] 命名规则统一
-    #[deprecated(note = "use `minute_of_hour` instead, consistent with `day_of_week`")]
-    pub const fn minute(&self) -> i64 { self.minute_of_hour() }
+    /// 已更名为 [`Self::subhour_minute`]
+    #[deprecated(note = "use `subhour_minute` instead")]
+    pub const fn minute(&self) -> i64 { self.subhour_minute() }
 
-    /// 已更名为 [`Self::second_of_minute`]，与 [`Self::day_of_week`] 命名规则统一
-    #[deprecated(note = "use `second_of_minute` instead, consistent with `day_of_week`")]
-    pub const fn second(&self) -> i64 { self.second_of_minute() }
+    /// 已更名为 [`Self::subminute_second`]
+    #[deprecated(note = "use `subminute_second` instead")]
+    pub const fn second(&self) -> i64 { self.subminute_second() }
 
-    /// 已更名为 [`Self::millis_of_second`]，与 [`Self::day_of_week`] 命名规则统一
-    #[deprecated(note = "use `millis_of_second` instead, consistent with `day_of_week`")]
-    pub const fn millis(&self) -> i64 { self.millis_of_second() }
+    /// 已更名为 [`Self::subsec_millis`]（返回 `u32`）
+    #[deprecated(note = "use `subsec_millis` instead (returns u32)")]
+    pub const fn millis(&self) -> i64 { self.subsec_millis() as i64 }
 
     // ============================================================
     // 重置方法（将指定字段设置为指定值，其他字段保持不变）
     // ============================================================
 
-    /// 重置一周内的第几天为指定值（0-6，0 表示第 0 天，保留周数与日内时间）
+    /// 重置一周内的天序为指定值（0-6，0 表示第 0 天，保留周数与日内时间）
     ///
     /// 与 [`Self::with_hour`] 等同构，仅调整纯时长在 7 天周期内的天序，
     /// 与星期几无关；需要按日期设置星期几时请使用 [`crate::Weekday`] 与
     /// [`crate::DateTime::WEEK_ANCHOR`] 配合计算。
-    pub const fn with_day_of_week(self, day_of_week: i64) -> Self {
-        debug_assert!(day_of_week >= 0 && day_of_week <= 6, "day_of_week must be between 0 and 6");
-        self.d(day_of_week - self.day_of_week())
+    pub const fn with_subweek_day(self, subweek_day: i64) -> Self {
+        debug_assert!(subweek_day >= 0 && subweek_day <= 6, "subweek_day must be between 0 and 6");
+        self.d(subweek_day - self.subweek_day())
     }
 
     /// 重置小时为指定值（保留天、分钟、秒、毫秒）
     pub const fn with_hour(self, hour: i64) -> Self {
-        self.h(hour - self.hour_of_day())
+        self.h(hour - self.subday_hour())
     }
 
     /// 重置分钟为指定值（保留天、小时、秒、毫秒）
     pub const fn with_minute(self, minute: i64) -> Self {
         debug_assert!(minute >= 0 && minute <= 59, "minute must be between 0 and 59");
-        self.min(minute - self.minute_of_hour())
+        self.min(minute - self.subhour_minute())
     }
 
     /// 重置秒为指定值（保留天、小时、分钟、毫秒）
     pub const fn with_second(self, second: i64) -> Self {
         debug_assert!(second >= 0 && second <= 59, "second must be between 0 and 59");
-        self.s(second - self.second_of_minute())
+        self.s(second - self.subminute_second())
     }
 
     /// 重置毫秒为指定值（保留天、小时、分钟、秒）
     pub const fn with_millis(self, millis: i64) -> Self {
         debug_assert!(millis >= 0 && millis <= 999, "millis must be between 0 and 999");
-        self.ms(millis - self.millis_of_second())
+        self.ms(millis - self.subsec_millis() as i64)
     }
 }
 
@@ -329,6 +333,11 @@ impl Mul<i64> for Duration {
     fn mul(self, rhs: i64) -> Self { Self { ms: self.ms * rhs } }
 }
 
+impl Mul<Duration> for i64 {
+    type Output = Duration;
+    fn mul(self, rhs: Duration) -> Duration { Duration { ms: self * rhs.ms } }
+}
+
 impl Div<i64> for Duration {
     type Output = Self;
     fn div(self, rhs: i64) -> Self { Self { ms: self.ms / rhs } }
@@ -365,13 +374,13 @@ impl core::ops::DivAssign<i64> for Duration {
 
 impl core::iter::Sum for Duration {
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        iter.fold(Duration::zero(), |acc, d| acc.add(d))
+        iter.fold(Duration::ZERO, |acc, d| acc.add(d))
     }
 }
 
 impl<'a> core::iter::Sum<&'a Duration> for Duration {
     fn sum<I: Iterator<Item = &'a Duration>>(iter: I) -> Self {
-        iter.fold(Duration::zero(), |acc, d| acc.add(*d))
+        iter.fold(Duration::ZERO, |acc, d| acc.add(*d))
     }
 }
 
@@ -429,7 +438,7 @@ mod tests {
         assert_eq!(Duration::from_hours(1).as_millis(), 3_600_000);
         assert_eq!(Duration::from_days(1).as_millis(), 86_400_000);
         assert_eq!(Duration::from_weeks(1).as_millis(), 604_800_000);
-        assert_eq!(Duration::zero().as_millis(), 0);
+        assert_eq!(Duration::ZERO.as_millis(), 0);
     }
 
     #[test]
@@ -488,7 +497,7 @@ mod tests {
 
     #[test]
     fn test_is_zero_positive_negative() {
-        assert!(Duration::zero().is_zero());
+        assert!(Duration::ZERO.is_zero());
         assert!(Duration::from_secs(1).is_positive());
         assert!(Duration::from_secs(-1).is_negative());
     }
@@ -560,24 +569,24 @@ mod tests {
         let d = Duration::from_secs(25 * 3600 + 61).ms(500);
         
         assert_eq!(d.as_hours(), 25);      // 总小时数
-        assert_eq!(d.hour_of_day(), 1);    // 一天内小时数 (25-24=1)
-        assert_eq!(d.minute_of_hour(), 1);
-        assert_eq!(d.second_of_minute(), 1);
-        assert_eq!(d.millis_of_second(), 500);
+        assert_eq!(d.subday_hour(), 1);    // 一天内小时数 (25-24=1)
+        assert_eq!(d.subhour_minute(), 1);
+        assert_eq!(d.subminute_second(), 1);
+        assert_eq!(d.subsec_millis(), 500);
         
         // 正常情况
         let d = Duration::from_millis(3_661_500);
-        assert_eq!(d.hour_of_day(), 1);
-        assert_eq!(d.minute_of_hour(), 1);
-        assert_eq!(d.second_of_minute(), 1);
-        assert_eq!(d.millis_of_second(), 500);
+        assert_eq!(d.subday_hour(), 1);
+        assert_eq!(d.subhour_minute(), 1);
+        assert_eq!(d.subminute_second(), 1);
+        assert_eq!(d.subsec_millis(), 500);
         
         // 零值
-        let d = Duration::zero();
-        assert_eq!(d.hour_of_day(), 0);
-        assert_eq!(d.minute_of_hour(), 0);
-        assert_eq!(d.second_of_minute(), 0);
-        assert_eq!(d.millis_of_second(), 0);
+        let d = Duration::ZERO;
+        assert_eq!(d.subday_hour(), 0);
+        assert_eq!(d.subhour_minute(), 0);
+        assert_eq!(d.subminute_second(), 0);
+        assert_eq!(d.subsec_millis(), 0);
     }
 
     #[test]
@@ -585,48 +594,48 @@ mod tests {
     fn test_deprecated_field_names() {
         // 旧名称保留可用，返回值与新名称一致，调用时编译器给出过时提示
         let d = Duration::from_millis(3_661_500);
-        assert_eq!(d.hour(), d.hour_of_day());
-        assert_eq!(d.minute(), d.minute_of_hour());
-        assert_eq!(d.second(), d.second_of_minute());
-        assert_eq!(d.millis(), d.millis_of_second());
+        assert_eq!(d.hour(), d.subday_hour());
+        assert_eq!(d.minute(), d.subhour_minute());
+        assert_eq!(d.second(), d.subminute_second());
+        assert_eq!(d.millis(), d.subsec_millis() as i64);
     }
 
     #[test]
-    fn test_day_of_week() {
+    fn test_subweek_day() {
         // 一周内第 0..=6 天，按 7 天循环，负时长同样落在 0..=6
         const D: Duration = Duration::from_days(9);
-        const DOW: i64 = D.day_of_week();
+        const DOW: i64 = D.subweek_day();
         assert_eq!(DOW, 2);
         assert_eq!(D.as_weeks(), 1);
-        assert_eq!(Duration::from_days(7).day_of_week(), 0);
-        assert_eq!(Duration::from_days(6).day_of_week(), 6);
-        assert_eq!(Duration::from_days(-1).day_of_week(), 6);
-        assert_eq!(Duration::from_days(-7).day_of_week(), 0);
-        assert_eq!(Duration::from_days(-8).day_of_week(), 6);
-        assert_eq!(Duration::from_days(-9).day_of_week(), 5);
-        assert_eq!(Duration::from_millis(MS_PER_WEEK - 1).day_of_week(), 6);
-        assert_eq!(Duration::zero().day_of_week(), 0);
+        assert_eq!(Duration::from_days(7).subweek_day(), 0);
+        assert_eq!(Duration::from_days(6).subweek_day(), 6);
+        assert_eq!(Duration::from_days(-1).subweek_day(), 6);
+        assert_eq!(Duration::from_days(-7).subweek_day(), 0);
+        assert_eq!(Duration::from_days(-8).subweek_day(), 6);
+        assert_eq!(Duration::from_days(-9).subweek_day(), 5);
+        assert_eq!(Duration::from_millis(MS_PER_WEEK - 1).subweek_day(), 6);
+        assert_eq!(Duration::ZERO.subweek_day(), 0);
     }
 
     #[test]
-    fn test_with_day_of_week() {
+    fn test_with_subweek_day() {
         // 一周内第 0..=6 天；仅重置周内天序，保留周数与日内时间
         const D: Duration = Duration::from_days(9).h(9).min(30).s(15).ms(500); // 第 1 周第 2 天
-        const FIRST: Duration = D.with_day_of_week(0);
-        const LAST: Duration = D.with_day_of_week(6);
+        const FIRST: Duration = D.with_subweek_day(0);
+        const LAST: Duration = D.with_subweek_day(6);
         assert_eq!(FIRST.as_weeks(), 1);
-        assert_eq!(FIRST.day_of_week(), 0);
-        assert_eq!(FIRST.hour_of_day(), 9);
-        assert_eq!(FIRST.minute_of_hour(), 30);
-        assert_eq!(FIRST.second_of_minute(), 15);
-        assert_eq!(FIRST.millis_of_second(), 500);
-        assert_eq!(LAST.day_of_week(), 6);
+        assert_eq!(FIRST.subweek_day(), 0);
+        assert_eq!(FIRST.subday_hour(), 9);
+        assert_eq!(FIRST.subhour_minute(), 30);
+        assert_eq!(FIRST.subminute_second(), 15);
+        assert_eq!(FIRST.subsec_millis(), 500);
+        assert_eq!(LAST.subweek_day(), 6);
         assert_eq!(LAST.as_weeks(), 1);
-        assert_eq!(D.with_day_of_week(2), D);
+        assert_eq!(D.with_subweek_day(2), D);
         // 负时长同样按 7 天周期归位
-        let neg = Duration::from_days(-1).with_day_of_week(0);
+        let neg = Duration::from_days(-1).with_subweek_day(0);
         assert_eq!(neg.as_weeks(), -1);
-        assert_eq!(neg.day_of_week(), 0);
+        assert_eq!(neg.subweek_day(), 0);
     }
     #[test]
     fn test_chain_const() {
@@ -657,7 +666,7 @@ mod tests {
         assert_eq!(Duration::from_secs(3600).as_hms_signed(), (1, 1, 0, 0));
         assert_eq!(Duration::from_secs(60).as_hms_signed(),   (1, 0, 1, 0));
         assert_eq!(Duration::from_secs(1).as_hms_signed(),    (1, 0, 0, 1));
-        assert_eq!(Duration::zero().as_hms_signed(),          (0, 0, 0, 0));
+        assert_eq!(Duration::ZERO.as_hms_signed(),          (0, 0, 0, 0));
 
         // 负数：符号统一为 -1，其余为绝对值
         assert_eq!(Duration::from_secs(-3661).as_hms_signed(), (-1, 1, 1, 1));
@@ -671,14 +680,14 @@ mod tests {
         let d = Duration::from_hms_milli(2, 30, 15, 500);
         assert_eq!(d.as_hms_ms_signed(),          (1, 2, 30, 15, 500));
         assert_eq!((-d).as_hms_ms_signed(),       (-1, 2, 30, 15, 500));
-        assert_eq!(Duration::zero().as_hms_ms_signed(), (0, 0, 0, 0, 0));
+        assert_eq!(Duration::ZERO.as_hms_ms_signed(), (0, 0, 0, 0, 0));
     }
 
     #[test]
     fn test_std_aligned_constants_and_constructors() {
-        assert_eq!(Duration::ZERO, Duration::zero());
+        assert_eq!(Duration::default(), Duration::ZERO);
         assert_eq!(Duration::MAX.as_millis(), i64::MAX);
-        assert_eq!(Duration::new(1, 1_500_000_000).as_millis(), 2500);
+        assert_eq!(Duration::from_secs(2).as_millis(), 2000);
         assert_eq!(Duration::from_micros(1500).as_millis(), 1);
         assert_eq!(Duration::from_nanos(1_500_000).as_millis(), 1);
         assert_eq!(Duration::from_nanos_u128(2_999_999).as_millis(), 2);
@@ -715,5 +724,28 @@ mod tests {
         d *= 3;
         d /= 2;
         assert_eq!(d, Duration::from_secs(3));
+    }
+
+    #[test]
+    fn test_unit_constants() {
+        const ONE_SECOND: Duration = Duration::SECOND;
+        const ONE_WEEK: Duration = Duration::WEEK;
+
+        assert_eq!(ONE_SECOND, Duration::from_millis(1_000));
+        assert_eq!(ONE_WEEK, Duration::from_millis(604_800_000));
+        assert_eq!(Duration::MILLISECOND, Duration::from_millis(1));
+        assert_eq!(Duration::SECOND, Duration::from_millis(1_000));
+        assert_eq!(Duration::MINUTE, Duration::from_millis(60_000));
+        assert_eq!(Duration::HOUR, Duration::from_millis(3_600_000));
+        assert_eq!(Duration::DAY, Duration::from_millis(86_400_000));
+        assert_eq!(Duration::WEEK, Duration::DAY * 7);
+        assert_eq!(Duration::WEEK, 7 * Duration::DAY);
+        assert_eq!(Duration::SECOND * 5, Duration::from_millis(5_000));
+        assert_eq!(5 * Duration::SECOND, Duration::from_millis(5_000));
+        assert_eq!(-2 * Duration::MINUTE, Duration::from_millis(-120_000));
+        assert_eq!(
+            2 * Duration::HOUR + 30 * Duration::MINUTE,
+            Duration::from_millis(9_000_000)
+        );
     }
 }

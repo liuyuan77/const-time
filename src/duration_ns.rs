@@ -90,11 +90,21 @@ impl DurationNs {
     // 构造（对齐 std 签名，全部 const）
     // ============================================================
 
-    /// 由秒与纳秒创建；`nanos >= 1e9` 自动向秒进位，超过 [`Self::MAX`] 时 panic
-    pub const fn new(secs: u64, nanos: u32) -> Self {
+    /// 内部构造：由秒与纳秒创建，`nanos >= 1e9` 自动向秒进位，超过 [`Self::MAX`] 时 panic
+    const fn from_secs_nanos(secs: u64, nanos: u32) -> Self {
         let total = (secs as i128) * NANOS_PER_SEC + nanos as i128;
         assert!(total <= MAX_NANOS, "overflow when constructing DurationNs");
         Self { nanos: total }
+    }
+
+    /// 由秒与纳秒创建（`nanos >= 1e9` 自动进位，超过 [`Self::MAX`] 时 panic）。
+    ///
+    /// 仅为兼容 `std::time::Duration::new(secs, nanos)` 的双字段表示而保留；
+    /// `DurationNs` 内部是单一 `i128` 纳秒值，请优先使用 [`Self::from_secs`]、
+    /// [`Self::from_nanos`] 或 [`Self::from_nanos_i128`] 等具名入口。
+    #[deprecated(note = "仅为对标 std::time::Duration 的 (secs, nanos) 表示；请使用 from_secs / from_nanos / from_nanos_i128")]
+    pub const fn new(secs: u64, nanos: u32) -> Self {
+        Self::from_secs_nanos(secs, nanos)
     }
 
     /// 有符号版本：`new_signed(-1, 500_000_000)` 表示 `-0.5s`
@@ -108,7 +118,7 @@ impl DurationNs {
     }
 
     pub const fn from_secs(secs: u64) -> Self {
-        Self::new(secs, 0)
+        Self::from_secs_nanos(secs, 0)
     }
 
     pub const fn from_secs_i64(secs: i64) -> Self {
@@ -154,19 +164,19 @@ impl DurationNs {
     }
 
     pub const fn from_mins(mins: u64) -> Self {
-        Self::new(mins.saturating_mul(60), 0)
+        Self::from_secs_nanos(mins.saturating_mul(60), 0)
     }
 
     pub const fn from_hours(hours: u64) -> Self {
-        Self::new(hours.saturating_mul(3_600), 0)
+        Self::from_secs_nanos(hours.saturating_mul(3_600), 0)
     }
 
     pub const fn from_days(days: u64) -> Self {
-        Self::new(days.saturating_mul(86_400), 0)
+        Self::from_secs_nanos(days.saturating_mul(86_400), 0)
     }
 
     pub const fn from_weeks(weeks: u64) -> Self {
-        Self::new(weeks.saturating_mul(604_800), 0)
+        Self::from_secs_nanos(weeks.saturating_mul(604_800), 0)
     }
 
     // ---- 浮点构造（非 const，与 std 一致；四舍五入 ties-to-even） ----
@@ -710,7 +720,7 @@ impl TryFrom<DurationNs> for Duration {
 #[cfg(feature = "std")]
 impl From<std::time::Duration> for DurationNs {
     fn from(d: std::time::Duration) -> Self {
-        Self::new(d.as_secs(), d.subsec_nanos())
+        Self::from_secs_nanos(d.as_secs(), d.subsec_nanos())
     }
 }
 
@@ -780,13 +790,19 @@ mod tests {
     #[test]
     fn test_std_parity_constructors() {
         assert_eq!(DurationNs::ZERO.as_nanos(), 0);
-        assert_eq!(DurationNs::MAX, DurationNs::new(u64::MAX, 999_999_999));
-        assert_eq!(DurationNs::new(1, 1_500_000_000), DurationNs::new(2, 500_000_000));
+        assert_eq!(DurationNs::MAX.as_nanos(), MAX_NANOS as u128);
         assert_eq!(DurationNs::from_secs_f64(0.999e-9), DurationNs::from_nanos(1));
-        assert_eq!(DurationNs::from_secs_f32(2.7), DurationNs::new(2, 700_000_048));
+        assert_eq!(DurationNs::from_secs_f32(2.7), DurationNs::from_nanos_i128(2_700_000_048));
         assert!(DurationNs::try_from_secs_f64(f64::NAN).is_err());
         assert!(DurationNs::try_from_secs_f64(-1.0).is_err());
         assert!(DurationNs::try_from_secs_f64(f64::INFINITY).is_err());
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_deprecated_new() {
+        assert_eq!(DurationNs::MAX, DurationNs::new(u64::MAX, 999_999_999));
+        assert_eq!(DurationNs::new(1, 1_500_000_000), DurationNs::new(2, 500_000_000));
     }
 
     #[test]

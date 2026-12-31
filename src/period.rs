@@ -64,8 +64,11 @@ impl Period {
         self.as_years()
     }
 
-    /// 获取月份（0-11，从总月数中提取）
-    pub const fn month(&self) -> i64 {
+    /// 获取不足一年的月份部分（0-11，从总月数中提取；与 [`Self::as_years`] 配套）
+    ///
+    /// 与 [`crate::Duration::subweek_day`] 同规则：`sub<大单位>_<小单位>` 表示
+    /// 欧几里得余数（非负），而非日历上的月份字段（1-12 见 [`crate::DateTime::month`]）。
+    pub const fn subyear_month(&self) -> i64 {
         self.months.rem_euclid(MONTHS_PER_YEAR)
     }
 
@@ -75,12 +78,12 @@ impl Period {
 
     /// 重置年份为指定值（保留月份）
     pub const fn with_year(self, year: i64) -> Self {
-        Self::from_years(year).m(self.month())
+        Self::from_years(year).m(self.subyear_month())
     }
 
-    /// 重置月份为指定值（保留年份）
-    pub const fn with_month(self, month: i64) -> Self {
-        Self::from_years(self.year()).m(month)
+    /// 重置不足一年的月份部分为指定值（保留年份，0-11）
+    pub const fn with_subyear_month(self, subyear_month: i64) -> Self {
+        Self::from_years(self.year()).m(subyear_month)
     }
 
     // ===== 链式构造（运算符风格，返回新值） =====
@@ -227,19 +230,19 @@ mod tests {
 
     #[test]
     fn test_year_month_fields() {
-        // year() = as_years()，month() = 0-based 余数
+        // year() = as_years()，subyear_month() = 0-based 余数
         let p = Period::from_years(2).m(7); // 2 年 7 个月 = 31 个月
         assert_eq!(p.year(), 2);
-        assert_eq!(p.month(), 7);
+        assert_eq!(p.subyear_month(), 7);
 
         let p = Period::from_months(13);
         assert_eq!(p.year(), 1);
-        assert_eq!(p.month(), 1);
+        assert_eq!(p.subyear_month(), 1);
 
         // 负数：-13 个月 → div_euclid → -2 年余 11 个月
         let p = Period::from_months(-13);
         assert_eq!(p.year(), -2);
-        assert_eq!(p.month(), 11);
+        assert_eq!(p.subyear_month(), 11);
     }
 
     #[test]
@@ -248,14 +251,14 @@ mod tests {
         // 改年份，保留月份
         assert_eq!(p.with_year(5).as_months(), 5 * 12 + 7);
         // 改月份，保留年份
-        assert_eq!(p.with_month(3).as_months(), 2 * 12 + 3);
+        assert_eq!(p.with_subyear_month(3).as_months(), 2 * 12 + 3);
     }
 
     #[test]
     fn test_const_context() {
         const P: Period = Period::from_years(2).m(7);
         const YEARS: i64 = P.as_years();
-        const MONTHS: i64 = P.month();
+        const MONTHS: i64 = P.subyear_month();
         const SUM: Period = P.add(Period::from_months(5));
         assert_eq!(YEARS, 2);
         assert_eq!(MONTHS, 7);

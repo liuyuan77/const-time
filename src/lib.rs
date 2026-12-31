@@ -53,6 +53,7 @@
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
 //! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
 //! - [`Weekday<OFFSET_MS>`]：带时区泛型的 `#[repr(i64)]` 星期枚举（`Monday = 0 … Sunday = 6`），由 [`DateTime::weekday`] 返回，泛型与来源 `DateTime` 一致
+//! - [`Month`]：`#[repr(i64)]` 月份枚举（`January = 0 … December = 11`），与 [`Weekday`] 同构；由 [`DateTime::subyear_month`] 返回、由 [`DateTime::with_subyear_month`] 接受，`from_ordinal` / `as_ordinal` 衔接 1-based 读数，`from_index` 衔接 [`Period::subyear_month`]
 //!
 //! # 示例
 //!
@@ -86,6 +87,7 @@ mod datetime_string;
 mod duration;
 mod duration_float;
 mod duration_ns;
+mod month;
 mod period;
 mod range;
 mod timezone;
@@ -97,6 +99,7 @@ pub use duration_ns::{
     DurationConversionError, DurationNs, DisplaySeconds, TryFromFloatSecsError, MAX_NANOS,
     NANOS_PER_SEC,
 };
+pub use month::Month;
 pub use period::Period;
 pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
 pub use timezone::Timezone;
