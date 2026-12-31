@@ -650,7 +650,7 @@ index a3cbf74..c50ad62 100644
 - `Cargo.toml` 的 `description` 改为英文（便于 crates.io 面向国际受众）；1.2.1 及之前版本仍显示旧的中文描述，自本版本起更新
 - 验证：8 种 feature 组合测试全绿（118 / 111 / 112 / 118），doctest 通过，clippy 无警告，`cargo package` 通过
 
-## 1.3.0 星期几与 ISO 周、低资源说明（2026-12-30 已发布）
+## 1.3.0 星期几与 ISO 周、低资源说明（2026-12-30 已发布；其中 `day_of_week` 格式 API 已于 1.3.1 取消）
 
 - 版本升至 `1.3.0`（`Cargo.toml` / `Cargo.lock`）；因新增 `weekday()` / `iso_ywd()` / `Weekday` 等公开 API，README / readme_cn.md / INTRO_MSDN.md / lib.rs 中的版本约束由 `"1.2"` 更新为 `"1.3"`
 - README.md / readme_cn.md 补充「时间与内存开销极小」核心特点，并新增 **Performance and footprint / 性能与资源占用** 章节：核心操作 O(1)、无循环/无递归/无堆分配、`DateTime` 8 B / `TimeRange` 16 B / 唯一静态表 96 B
@@ -667,3 +667,25 @@ index a3cbf74..c50ad62 100644
 - 同步更新 lib.rs 顶部说明、README.md / readme_cn.md 特性条目
 - 2026-12-30 13:17:03（北京时间）`cargo publish` 发布成功；docs.rs 1.3.0 构建成功，本周（12-30 → 01-05）发布额度已用尽，下一窗口 01-06 周三起
 - 发布后文档与示例同步（仅工作区改动，未提交）：`examples/basics.rs` 新增第 6) 段演示 `Weekday<{ Timezone::BEIJING }>`、`iso_ywd()` 与 `to_timezone::<{ Timezone::UTC }>()` 的跨日星期差异；`INTRO_MSDN.md`「为什么选 const-time」补「星期几与 ISO 周 O(1)」与「时间与内存开销极小」两条，示例清单的 `basics` 说明同步；移除临时备忘 `REPO_METADATA.md`（原「新增文件 `REPO_METADATA.md`」一节随之删除）
+
+## 1.3.1 子单位命名统一与 Duration 边界常量（1.3.0 部分 API 取消）
+
+- 版本升至 `1.3.1`（`Cargo.toml` / `Cargo.lock`）；README / readme_cn.md / INTRO_MSDN.md / lib.rs 中的依赖约束由 `"1.3"` 提高为 `"1.3.1"`，避免解析到 1.3.0 已取消的 API。本版本尚未发布。
+- **1.3.0 取消声明**：crates.io 上已发布的 1.3.0 不撤回，但其中 `Duration` 的 `day_of_week` 格式（`*_of_*`）方法组、4 个 `#[deprecated]` 旧名，`DateTime` 的旧 `with_*` 字段设置方法与旧字段读取方法 `month()` / `day()` / `hour()` / `minute()` / `second()` / `millis()`，以及 `Period` 的旧月份与余数方法，同时移除 1.3.0 新增的 `Weekday<OFFSET_MS>` 枚举（`weekday()` / `iso_ywd()` 返回类型收口为 `i64`）自 1.3.1 起**取消且不再保留兼容别名**；从 1.3.0 迁移需按下列映射修改调用。1.3.0 新增的 `DateTime::WEEK_ANCHOR` 保留不变。
+- 命名格式切换为 `sub<更大单位>_<子单位>`（对齐标准库 `Duration::subsec_*`），全部仍为 `pub const fn`：
+  - `day_of_week()` → `subweek_day()`（0..=6，与 `as_weeks()` 配套）
+  - `hour_of_day()` → `subday_hour()`（0..=23，与 `as_days()` 配套）
+  - `minute_of_hour()` → `subhour_minute()`（0..=59，与 `as_hours()` 配套）
+  - `second_of_minute()` → `subminute_second()`（0..=59，与 `as_mins()` 配套）
+  - `millis_of_second()` → `subsecond_millis()`（0..=999，与 `as_secs()` 配套）
+  - `with_day_of_week(i64)` → `with_subweek_day(i64)`（参数名与 `debug_assert!` 文本同步）
+  - `Duration` 的重置方法与子单位提取方法一一对称：`with_hour()` → `with_subday_hour()`、`with_minute()` → `with_subhour_minute()`、`with_second()` → `with_subminute_second()`、`with_millis()` → `with_subsecond_millis()`（参数名与 `debug_assert!` 文本同步）
+  - `DateTime` 的字段设置方法同步统一为 sub 命名（实现语义不变）：`with_month()` → `with_subyear_month1()`（后缀 `1` 表示 1-based 1..=12，以区别于 `Period` 的 0-based 同名方法；保留年、日、时间）、`with_day()` → `with_submonth_day1()`（后缀 `1` 表示 1-based 1..=31，与 `with_subyear_month1()` 一致）、`with_hour()` → `with_subday_hour()`、`with_minute()` → `with_subhour_minute()`、`with_second()` → `with_subminute_second()`、`with_millis()` → `with_subsecond_millis()`；`with_year()` 因年无更大单位而保留原名
+  - `DateTime` 的字段读取方法同步统一，与设置方法一一对称（基数与实现不变）：`month()` → `subyear_month1()`（1..=12）、`day()` → `submonth_day1()`（1..=31）、`hour()` → `subday_hour()`（0..=23）、`minute()` → `subhour_minute()`（0..=59）、`second()` → `subminute_second()`（0..=59）、`millis()` → `subsecond_millis()`（0..=999）；`year()` 保留原名；`ymd()` / `ymd_hms()` 不受影响
+  - `Period` 的子单位方法同步统一（保持 0 起步的欧几里得余数语义）：`month()` → `subyear_month()`（0..=11）、`with_month()` → `with_subyear_month()`（0..=11）、`remaining_months_in_quarter()` → `subquarter_month()`（0..=2）、`remaining_months()` 取消（与 `subyear_month()` 完全等价）；`year()` / `with_year()` 与 `as_years()` / `as_quarters()` / `as_months()` 不受影响
+  - `Duration` 的旧名 `hour()` / `minute()` / `second()` / `millis()` 直接移除，不再 deprecated 保留；对应 `test_deprecated_field_names` 删除
+  - 星期几收口到纯 `i64`：移除 `Weekday<OFFSET_MS>` 枚举（含 `lib.rs` 的 `pub use weekday::Weekday` 与 `compile_fail` 跨时区类型检查），并将仅剩的 `WEEK_ANCHOR` / `weekday()` / `iso_ywd()` 由 `src/weekday.rs` 合并进 `src/datetime.rs`（删除 `weekday.rs` 与 `mod weekday;`）；`weekday()` 由 `Weekday<OFFSET_MS>` 改为 `i64`（`0..=6`，0 = 周一），`iso_ywd()` 由 `(i64, i64, Weekday<OFFSET_MS>)` 改为 `(i64, i64, i64)`，第三个分量直接是 `0..=6`（ISO 字符串 `D = dow + 1`）；星期所属时区仍由调用方 `DateTime<OFFSET_MS>` 决定，换时区先 `to_timezone::<TZ>()` 再取
+- `Duration` 新增 3 个边界关联常量：`ZERO`（0 ms）、`MIN`（`i64::MIN` ms）、`MAX`（`i64::MAX` ms），均可在 `const` 上下文使用；`ZERO` 与已有 `Duration::zero()` 等价。注意 `MIN.abs()` 与 `-MIN` 在 `i64::MIN` 上溢出，未做饱和处理
+- `src/datetime.rs` 的字段转发、`src/weekday.rs` 的模块文档与 `weekday()` / `iso_ywd()` 内部调用同步改用 `subweek_day()`；单元测试同步更名并补 `test_boundary_constants`
+- `Duration` 补齐与标准库对齐的 3 项标量运算符实现：`impl Mul<Duration> for i64`（对称乘法，对应标准库 `u32 * Duration`）、`impl MulAssign<i64> for Duration`、`impl DivAssign<i64> for Duration`，与既有 `Mul<i64>` / `Div<i64>` 语义一致；补 `test_scalar_operator_forms`
+- 验证：默认 / `--no-default-features` / `--all-features` 单测 129 / 122 / 129 + doctest 4 全绿，`clippy --all-targets -D warnings` 无警告，`cargo build --examples` 通过；代码与文档中无旧名残留（1.3.0 节的历史记录按原貌保留）

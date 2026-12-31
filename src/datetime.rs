@@ -32,9 +32,9 @@
 //! |      | `now()` | 获取当前时间 |
 //! | 读取 | `ymd()` | 一次性获取年、月、日 |
 //! |      | `ymd_hms()` | 一次性获取年、月、日、时、分、秒、毫秒 |
-//! |      | `year()`, `month()`, `day()` | 单独获取各字段 |
-//! |      | `hour()`, `minute()`, `second()`, `millis()` | 获取时间字段 |
-//! | 设置 | `with_year()`, `with_month()`, … | 链式设置字段 |
+//! |      | `year()`, `subyear_month1()`, `submonth_day1()` | 单独获取各字段 |
+//! |      | `subday_hour()`, `subhour_minute()`, `subminute_second()`, `subsecond_millis()` | 获取时间字段 |
+//! | 设置 | `with_year()`, `with_subyear_month1()`, … | 链式设置字段 |
 //! | 偏移 | `y()`, `m()`, `d()`, `h()`, … | 链式增减 |
 //! |      | `cross(period)` | 历法时段偏移（按日历精确计算，月长 28–31 天） |
 //! |      | `add(duration)` | 精确时长偏移 |
@@ -44,6 +44,7 @@
 //! |       | `to_time_string()` | 时间部分 |
 //! | 运算 | `diff(other)` | 返回 Duration |
 //! | 视图 | `as_duration()` | 获取内部 Duration 值 |
+//! | 星期 | `WEEK_ANCHOR`, `weekday()`, `iso_ywd()` | 星期几（0-6）与 ISO 周日期 |
 //! | 运算 | `diff(other)` | 返回 Duration |
 //! |      | `sub(duration)` | 精确时长减 |
 //! |      | `lt()`, `le()`, `eq()` | const 比较 |
@@ -286,34 +287,34 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         abs.as_years()
     }
 
-    /// 获取月份（1-12）
-    pub const fn month(&self) -> i64 {
+    /// 获取月份（1-12；后缀 `1` 表示 1-based，与 [`Self::with_subyear_month1`] 对应）
+    pub const fn subyear_month1(&self) -> i64 {
         let (period, _) = self.split();
         let abs = BASE_STORAGE.add(period);
-        abs.month() + 1 // 0-based → 1-based: 0→1月, 11→12月
+        abs.subyear_month() + 1 // 0-based → 1-based: 0→1月, 11→12月
     }
 
-    /// 获取日期（1-31）
-    pub const fn day(&self) -> i64 {
+    /// 获取日期（1-31；后缀 `1` 表示 1-based，与 [`Self::with_submonth_day1`] 对应）
+    pub const fn submonth_day1(&self) -> i64 {
         let (_, offset) = self.split();
         BASE_IN_MONTH.add(offset).as_days()
     }
 
-    /// 获取小时（0-23）
-    pub const fn hour(&self) -> i64 { self.timestamp.hour_of_day() }
-    /// 获取分钟（0-59）
-    pub const fn minute(&self) -> i64 { self.timestamp.minute_of_hour() }
-    /// 获取秒（0-59）
-    pub const fn second(&self) -> i64 { self.timestamp.second_of_minute() }
-    /// 获取毫秒（0-999）
-    pub const fn millis(&self) -> i64 { self.timestamp.millis_of_second() }
+    /// 获取小时（0-23；与 [`Self::with_subday_hour`] 对应）
+    pub const fn subday_hour(&self) -> i64 { self.timestamp.subday_hour() }
+    /// 获取分钟（0-59；与 [`Self::with_subhour_minute`] 对应）
+    pub const fn subhour_minute(&self) -> i64 { self.timestamp.subhour_minute() }
+    /// 获取秒（0-59；与 [`Self::with_subminute_second`] 对应）
+    pub const fn subminute_second(&self) -> i64 { self.timestamp.subminute_second() }
+    /// 获取毫秒（0-999；与 [`Self::with_subsecond_millis`] 对应）
+    pub const fn subsecond_millis(&self) -> i64 { self.timestamp.subsecond_millis() }
 
     /// 获取年、月、日三元组（一次性计算，避免重复 split）
     pub const fn ymd(&self) -> (i64, i64, i64) {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
         let year = abs.as_years();
-        let month = abs.month() + 1; // 0-based → 1-based
+        let month = abs.subyear_month() + 1; // 0-based → 1-based
         let day = BASE_IN_MONTH.add(offset).as_days();
         (year, month, day)
     }
@@ -321,7 +322,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// 获取日期时间元组 (年,月,日,时,分,秒,毫秒)
     pub const fn ymd_hms(&self) -> (i64, i64, i64, i64, i64, i64, i64) {
         let (year, month, day) = self.ymd();
-        (year, month, day, self.hour(), self.minute(), self.second(), self.millis())
+        (year, month, day, self.subday_hour(), self.subhour_minute(), self.subminute_second(), self.subsecond_millis())
     }
 
     // ============================================================
@@ -332,7 +333,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     pub const fn with_year(self, v: i64) -> Self {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
-        let month_0based = abs.month(); // 0-based
+        let month_0based = abs.subyear_month(); // 0-based
 
         // from_years(v) 定位到 v 年 0 月，m() 增量到目标月
         let new_period = Period::from_years(v)
@@ -342,53 +343,57 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         Self::from_period(new_period).add(offset)
     }
 
-    /// 设置月份（保留年、日、时间）
+    /// 设置一年中的月份（保留年、日、时间；与 [`Self::subyear_month1`] 对应）
     ///
-    /// v 为 1-based 输入（1-12），走输入路径用 BASE_CALENDAR 修正。
-    pub const fn with_month(self, v: i64) -> Self {
+    /// 后缀 `1` 表示 1-based 输入（1-12），以区别于 [`crate::Period::with_subyear_month`] 的 0-based（0-11）；
+    /// 走输入路径用 BASE_CALENDAR 修正。
+    pub const fn with_subyear_month1(self, subyear_month1: i64) -> Self {
         let (period, offset) = self.split();
         let abs = BASE_STORAGE.add(period);
         let year = abs.as_years();
 
-        // from_years(year).m(v)：构造 1-based 绝对年月
+        // from_years(year).m(subyear_month1)：构造 1-based 绝对年月
         // .sub(BASE_CALENDAR)：1-based → 相对月数
         let new_period = Period::from_years(year)
-            .m(v)             // 1-based，用户输入
-            .sub(BASE_CALENDAR);            // 1-based 基准修正
+            .m(subyear_month1)    // 1-based，用户输入
+            .sub(BASE_CALENDAR);  // 1-based 基准修正
 
         Self::from_period(new_period).add(offset)
     }
 
-    /// 设置日期（保留年、月、时间）
-    pub const fn with_day(self, v: i64) -> Self {
-        self.d(v-self.day())
+    /// 设置一月中的日期（保留年、月、时间；与 [`Self::submonth_day1`] 对应）
+    ///
+    /// 后缀 `1` 表示 1-based 输入（1-31），与 [`Self::with_subyear_month1`] 一致，
+    /// 以区别于 0-based 的子单位设置方法。
+    pub const fn with_submonth_day1(self, submonth_day1: i64) -> Self {
+        self.d(submonth_day1 - self.submonth_day1())
     }
 
-    /// 设置小时
-    pub const fn with_hour(self, v: i64) -> Self {
+    /// 设置一天中的小时（与 [`Self::subday_hour`] 对应）
+    pub const fn with_subday_hour(self, subday_hour: i64) -> Self {
         Self {
-            timestamp: self.timestamp.with_hour(v)
+            timestamp: self.timestamp.with_subday_hour(subday_hour)
         }
     }
 
-    /// 设置分钟
-    pub const fn with_minute(self, v: i64) -> Self {
+    /// 设置一小时中的分钟（与 [`Self::subhour_minute`] 对应）
+    pub const fn with_subhour_minute(self, subhour_minute: i64) -> Self {
         Self {
-            timestamp: self.timestamp.with_minute(v)
+            timestamp: self.timestamp.with_subhour_minute(subhour_minute)
         }
     }
 
-    /// 设置秒
-    pub const fn with_second(self, v: i64) -> Self {
+    /// 设置一分钟中的秒（与 [`Self::subminute_second`] 对应）
+    pub const fn with_subminute_second(self, subminute_second: i64) -> Self {
         Self {
-            timestamp: self.timestamp.with_second(v)
+            timestamp: self.timestamp.with_subminute_second(subminute_second)
         }
     }
 
-    /// 设置毫秒
-    pub const fn with_millis(self, v: i64) -> Self {
+    /// 设置一秒中的毫秒（与 [`Self::subsecond_millis`] 对应）
+    pub const fn with_subsecond_millis(self, subsecond_millis: i64) -> Self {
         Self {
-            timestamp: self.timestamp.with_millis(v)
+            timestamp: self.timestamp.with_subsecond_millis(subsecond_millis)
         }
     }
   
@@ -506,6 +511,78 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     }
 
     // ============================================================
+    // 星期几与 ISO 8601 周
+    // ============================================================
+
+    /// 星期与 ISO 周的周一零点锚点：本时区本地 `2000-02-28 00:00:00.000`（周一）
+    ///
+    /// 本库基准点为 `2000-03-01 00:00:00.000`（周三），向前 2 天即为该周一零点。
+    /// 对任意时间 `t`，`t.diff(Self::WEEK_ANCHOR).as_millis()` 就是「自周一 00:00 起经过的毫秒数」，
+    /// 后续按 7 天取余得星期、整除得周一序号。
+    pub const WEEK_ANCHOR: Self = Self::from_ymd(2000, 2, 28);
+
+    /// 星期几：在 `i64` 毫秒域按 7 天循环直接推算，返回 `0..=6`（0 = 周一 … 6 = 周日）
+    ///
+    /// 基准点 `2000-03-01` 为周三，故返回 `2`。
+    /// 对基准点之前的日期（含负毫秒偏移、公元前年份）同样有效：`rem_euclid` 保证结果落在 `0..=6`。
+    /// 结果属于调用方 `DateTime<OFFSET_MS>` 的本地日期；换时区时先 `to_timezone::<TZ>()` 再取。
+    ///
+    /// ```rust
+    /// use const_time::BeijingDateTime;
+    ///
+    /// const BASE: BeijingDateTime = BeijingDateTime::from_ymd(2000, 3, 1);
+    /// assert_eq!(BASE.weekday(), 2); // 周三
+    ///
+    /// const DAY: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
+    /// assert_eq!(DAY.weekday(), 5); // 周六
+    /// // 同一时刻换到 UTC 后是前一天（周五，4）
+    /// assert_eq!(DAY.to_timezone::<{ const_time::Timezone::UTC }>().weekday(), 4);
+    /// ```
+    pub const fn weekday(self) -> i64 {
+        self.diff(Self::WEEK_ANCHOR).subweek_day()
+    }
+
+    /// ISO 8601 周日期：`(iso_year, week, dow)`
+    ///
+    /// - 周一为一周第一天，第 1 周是包含当年 1 月 4 日（等价于含当年第一个周四）的那一周；
+    /// - `iso_year` 由**本周周四**的公历年决定，因此 1 月初可能归属上一 ISO 年、12 月末可能归属下一 ISO 年；
+    /// - `week` 范围 `1..=52/53`，由周一序号之差求得（整除）；
+    /// - 第三个分量 `dow` 为 `0..=6`（0 = 周一 … 6 = 周日），由取余求得。
+    ///   注意 ISO 字符串 `YYYY-Www-D` 中 `D = 1..=7`，本库沿用 0 起步口径，需 `+ 1` 转换。
+    ///
+    /// 全程 `O(1)`、`const fn`、无循环、无查表、零分配。
+    ///
+    /// ```rust
+    /// use const_time::BeijingDateTime;
+    ///
+    /// const CROSS: BeijingDateTime = BeijingDateTime::from_ymd(2027, 1, 1);
+    /// // 2027-01-01 属于 2026 年第 53 周周五（本库周五 = 4）
+    /// assert_eq!(CROSS.iso_ywd(), (2026, 53, 4));
+    ///
+    /// const NEXT: BeijingDateTime = BeijingDateTime::from_ymd(2027, 1, 4);
+    /// assert_eq!(NEXT.iso_ywd(), (2027, 1, 0));
+    ///
+    /// const BASE: BeijingDateTime = BeijingDateTime::from_ymd(2000, 3, 1);
+    /// assert_eq!(BASE.iso_ywd(), (2000, 9, 2));
+    /// ```
+    pub const fn iso_ywd(self) -> (i64, i64, i64) {
+        let delta = self.diff(Self::WEEK_ANCHOR); // 起点对齐周一
+        let dow = delta.subweek_day(); // 0 = 周一 … 6 = 周日
+        let q = delta.as_weeks();      // 自周一锚点起的周序号（整除）
+
+        // ISO 周年 = 本周周四的公历年；dow 为 0..=6，故 3 - dow ∈ -3..=3
+        let iso_year = self.d(3 - dow).year();
+
+        // 第 1 周为包含 iso_year-01-04 的那一周
+        let q1 = Self::from_ymd(iso_year, 1, 4)
+            .diff(Self::WEEK_ANCHOR)
+            .as_weeks();
+        let week = q - q1 + 1;
+
+        (iso_year, week, dow)
+    }
+
+    // ============================================================
     // 字符串格式化（仅 std feature；no_std 下完全不实现，请用
     // datetime_string.rs 中的 to_iso_date() 等字节数组 API）
     // ============================================================
@@ -544,7 +621,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     /// 格式：`hh:mm:ss.sss`
     #[cfg(feature = "std")]
     pub fn to_time_string(&self) -> String {
-        format!("{:02}:{:02}:{:02}.{:03}", self.hour(), self.minute(), self.second(), self.millis())
+        format!("{:02}:{:02}:{:02}.{:03}", self.subday_hour(), self.subhour_minute(), self.subminute_second(), self.subsecond_millis())
     }
 }
 
@@ -697,12 +774,12 @@ mod tests {
             .ms(500);
 
         assert_eq!(dt.year(), 2026);
-        assert_eq!(dt.month(), 7);
-        assert_eq!(dt.day(), 11);
-        assert_eq!(dt.hour(), 14);
-        assert_eq!(dt.minute(), 30);
-        assert_eq!(dt.second(), 15);
-        assert_eq!(dt.millis(), 500);
+        assert_eq!(dt.subyear_month1(), 7);
+        assert_eq!(dt.submonth_day1(), 11);
+        assert_eq!(dt.subday_hour(), 14);
+        assert_eq!(dt.subhour_minute(), 30);
+        assert_eq!(dt.subminute_second(), 15);
+        assert_eq!(dt.subsecond_millis(), 500);
     }
 
     #[test]
@@ -719,13 +796,13 @@ mod tests {
         // 验证单字段读取的正确性
         let dt = BeijingDateTime::from_ymd(2024, 1, 1);
         assert_eq!(dt.year(), 2024);
-        assert_eq!(dt.month(), 1);
-        assert_eq!(dt.day(), 1);
+        assert_eq!(dt.subyear_month1(), 1);
+        assert_eq!(dt.submonth_day1(), 1);
 
         let dt = BeijingDateTime::from_ymd(2024, 12, 31);
         assert_eq!(dt.year(), 2024);
-        assert_eq!(dt.month(), 12);
-        assert_eq!(dt.day(), 31);
+        assert_eq!(dt.subyear_month1(), 12);
+        assert_eq!(dt.submonth_day1(), 31);
     }
 
     // ============================================================
@@ -740,44 +817,44 @@ mod tests {
     }
 
     #[test]
-    fn test_with_month() {
+    fn test_with_subyear_month1() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
-        let dt2 = dt.with_month(12);
+        let dt2 = dt.with_subyear_month1(12);
         assert_eq!(dt2.ymd_hms(), (2026, 12, 11, 14, 30, 0, 0));
     }
 
     #[test]
-    fn test_with_day() {
+    fn test_with_submonth_day1() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
-        let dt2 = dt.with_day(20);
+        let dt2 = dt.with_submonth_day1(20);
         assert_eq!(dt2.ymd_hms(), (2026, 7, 20, 14, 30, 0, 0));
     }
 
     #[test]
-    fn test_with_hour() {
+    fn test_with_subday_hour() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
-        let dt2 = dt.with_hour(8);
+        let dt2 = dt.with_subday_hour(8);
         assert_eq!(dt2.ymd_hms(), (2026, 7, 11, 8, 30, 0, 0));
     }
 
     #[test]
-    fn test_with_minute() {
+    fn test_with_subhour_minute() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
-        let dt2 = dt.with_minute(45);
+        let dt2 = dt.with_subhour_minute(45);
         assert_eq!(dt2.ymd_hms(), (2026, 7, 11, 14, 45, 0, 0));
     }
 
     #[test]
-    fn test_with_second() {
+    fn test_with_subminute_second() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15);
-        let dt2 = dt.with_second(0);
+        let dt2 = dt.with_subminute_second(0);
         assert_eq!(dt2.ymd_hms(), (2026, 7, 11, 14, 30, 0, 0));
     }
 
     #[test]
-    fn test_with_millis() {
+    fn test_with_subsecond_millis() {
         let dt = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30).s(15).ms(500);
-        let dt2 = dt.with_millis(0);
+        let dt2 = dt.with_subsecond_millis(0);
         assert_eq!(dt2.ymd_hms(), (2026, 7, 11, 14, 30, 15, 0));
     }
 
@@ -1161,5 +1238,88 @@ mod tests {
         let unix = now.to_unix_duration();
         let back = BeijingDateTime::from_unix_duration(unix);
         assert_eq!(back.as_duration(), now.as_duration());
+    }
+
+    // ============================================================
+    // 星期几与 ISO 周测试
+    // ============================================================
+
+    #[test]
+    fn weekday_around_epoch() {
+        // 2000-02-28 周一(0)，02-29 周二(1)，03-01 周三(2)，03-05 周日(6)，03-06 周一(0)
+        assert_eq!(BeijingDateTime::from_ymd(2000, 2, 28).weekday(), 0);
+        assert_eq!(BeijingDateTime::from_ymd(2000, 2, 29).weekday(), 1);
+        assert_eq!(BeijingDateTime::from_ymd(2000, 3, 1).weekday(), 2);
+        assert_eq!(BeijingDateTime::from_ymd(2000, 3, 5).weekday(), 6);
+        assert_eq!(BeijingDateTime::from_ymd(2000, 3, 6).weekday(), 0);
+    }
+
+    #[test]
+    fn weekday_recent_and_const() {
+        const D: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(14).min(30);
+        const W: i64 = D.weekday();
+        assert_eq!(W, 5); // 周六
+        assert_eq!(BeijingDateTime::from_ymd(2026, 12, 30).weekday(), 2); // 周三
+    }
+
+    #[test]
+    fn weekday_follows_timezone() {
+        // 同一时刻：北京 2026-07-11 01:00 是周六(5)，UTC 2026-07-10 17:00 是周五(4)
+        let bj = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
+        let utc = bj.to_timezone::<{ Timezone::UTC }>();
+        assert_eq!(bj.weekday(), 5);
+        assert_eq!(utc.weekday(), 4);
+        assert_eq!(utc.weekday(), UtcDateTime::from_ymd(2026, 7, 10).weekday());
+    }
+
+    #[test]
+    fn weekday_400_year_cycle_and_negative_dates() {
+        // 公历 400 年 = 146097 天 = 7 × 20871，星期几严格 400 年一循环
+        for year in 1600..2000 {
+            assert_eq!(
+                UtcDateTime::from_ymd(year, 3, 1).weekday(),
+                UtcDateTime::from_ymd(year + 400, 3, 1).weekday()
+            );
+        }
+        assert_eq!(UtcDateTime::from_ymd(1600, 3, 1).weekday(), 2);
+        assert_eq!(UtcDateTime::from_ymd(2000, 3, 1).weekday(), 2);
+        assert_eq!(UtcDateTime::from_ymd(2400, 3, 1).weekday(), 2);
+        // 公元前年份同样按 7 天循环外推，结果始终落在 0..=6
+        let early = UtcDateTime::from_ymd(-1, 1, 1).weekday();
+        assert!((0..=6).contains(&early));
+    }
+
+    #[test]
+    fn weekday_within_day_is_constant() {
+        // 同一天的任意毫秒都得到相同星期（毫秒域推算不跨日）
+        let d = BeijingDateTime::from_ymd(2026, 12, 30);
+        assert_eq!(d.weekday(), d.h(23).min(59).s(59).ms(999).weekday());
+    }
+
+    #[test]
+    fn iso_ywd_boundaries() {
+        // 跨年边界：ISO 周年≠公历年
+        assert_eq!(UtcDateTime::from_ymd(2027, 1, 1).iso_ywd(), (2026, 53, 4));
+        assert_eq!(UtcDateTime::from_ymd(2027, 1, 4).iso_ywd(), (2027, 1, 0));
+        assert_eq!(UtcDateTime::from_ymd(2019, 12, 30).iso_ywd(), (2020, 1, 0));
+        assert_eq!(UtcDateTime::from_ymd(2020, 12, 31).iso_ywd(), (2020, 53, 3));
+        assert_eq!(UtcDateTime::from_ymd(2021, 1, 1).iso_ywd(), (2020, 53, 4));
+        assert_eq!(UtcDateTime::from_ymd(2026, 12, 31).iso_ywd(), (2026, 53, 3));
+        assert_eq!(UtcDateTime::from_ymd(2026, 1, 1).iso_ywd(), (2026, 1, 3));
+        // 锚点与基准点
+        assert_eq!(UtcDateTime::from_ymd(2000, 2, 28).iso_ywd(), (2000, 9, 0));
+        assert_eq!(UtcDateTime::from_ymd(2000, 3, 1).iso_ywd(), (2000, 9, 2));
+    }
+
+    #[test]
+    fn iso_ywd_const_and_within_day_and_timezone() {
+        const D: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
+        const YWD: (i64, i64, i64) = D.iso_ywd();
+        assert_eq!(YWD, (2026, 28, 5));
+        // h/min/s/ms 是「添加」，01:00 + 22:59:59.999 仍在同一天
+        assert_eq!(D.iso_ywd(), D.h(22).min(59).s(59).ms(999).iso_ywd());
+        // 同一时刻换到 UTC 是 2026-07-10 17:00，仍在第 28 周但为周五(4)
+        let utc = D.to_timezone::<{ Timezone::UTC }>();
+        assert_eq!(utc.iso_ywd(), (2026, 28, 4));
     }
 }

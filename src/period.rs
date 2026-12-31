@@ -47,16 +47,13 @@ impl Period {
         self.months.div_euclid(MONTHS_PER_QUARTER)
     }
 
-    pub const fn remaining_months_in_quarter(&self) -> i64 {
+    /// 获取一季度内的月份数（0-2）
+    pub const fn subquarter_month(&self) -> i64 {
         self.months.rem_euclid(MONTHS_PER_QUARTER)
     }
 
-    pub const fn remaining_months(&self) -> i64 {
-        self.months.rem_euclid(MONTHS_PER_YEAR)
-    }
-
     // ============================================================
-    // 字段提取方法（年、月）
+    // 子单位字段提取（sub<更大单位>_<子单位>，0 起步）
     // ============================================================
 
     /// 获取年份（从总月数中提取）
@@ -64,8 +61,10 @@ impl Period {
         self.as_years()
     }
 
-    /// 获取月份（0-11，从总月数中提取）
-    pub const fn month(&self) -> i64 {
+    /// 获取一年内的月份数（0-11，从总月数中提取；与 [`Self::with_subyear_month`] 对应）
+    ///
+    /// 注意：`Period` 为相对时长，此处为 0 起步的余数；`DateTime::month()` 为 1-12 的日历月。
+    pub const fn subyear_month(&self) -> i64 {
         self.months.rem_euclid(MONTHS_PER_YEAR)
     }
 
@@ -75,12 +74,12 @@ impl Period {
 
     /// 重置年份为指定值（保留月份）
     pub const fn with_year(self, year: i64) -> Self {
-        Self::from_years(year).m(self.month())
+        Self::from_years(year).m(self.subyear_month())
     }
 
-    /// 重置月份为指定值（保留年份）
-    pub const fn with_month(self, month: i64) -> Self {
-        Self::from_years(self.year()).m(month)
+    /// 重置一年内的月份数为指定值（0-11，保留年份；与 [`Self::subyear_month`] 对应）
+    pub const fn with_subyear_month(self, subyear_month: i64) -> Self {
+        Self::from_years(self.year()).m(subyear_month)
     }
 
     // ===== 链式构造（运算符风格，返回新值） =====
@@ -174,15 +173,13 @@ mod tests {
         let p = Period::from_months(13);
         assert_eq!(p.as_years(), 1);
         assert_eq!(p.as_quarters(), 4);
-        assert_eq!(p.remaining_months_in_quarter(), 1);
-        assert_eq!(p.remaining_months(), 1);
+        assert_eq!(p.subquarter_month(), 1);
 
         // 负数向下取整
         let p = Period::from_months(-13);
         assert_eq!(p.as_years(), -2); // -13个月 = -2年余11个月
         assert_eq!(p.as_quarters(), -5);
-        assert_eq!(p.remaining_months_in_quarter(), 2);
-        assert_eq!(p.remaining_months(), 11);
+        assert_eq!(p.subquarter_month(), 2);
     }
 
     #[test]
@@ -227,35 +224,35 @@ mod tests {
 
     #[test]
     fn test_year_month_fields() {
-        // year() = as_years()，month() = 0-based 余数
+        // year() = as_years()，subyear_month() = 0-based 余数
         let p = Period::from_years(2).m(7); // 2 年 7 个月 = 31 个月
         assert_eq!(p.year(), 2);
-        assert_eq!(p.month(), 7);
+        assert_eq!(p.subyear_month(), 7);
 
         let p = Period::from_months(13);
         assert_eq!(p.year(), 1);
-        assert_eq!(p.month(), 1);
+        assert_eq!(p.subyear_month(), 1);
 
         // 负数：-13 个月 → div_euclid → -2 年余 11 个月
         let p = Period::from_months(-13);
         assert_eq!(p.year(), -2);
-        assert_eq!(p.month(), 11);
+        assert_eq!(p.subyear_month(), 11);
     }
 
     #[test]
-    fn test_with_year_month() {
+    fn test_with_year_subyear_month() {
         let p = Period::from_years(2).m(7);
         // 改年份，保留月份
         assert_eq!(p.with_year(5).as_months(), 5 * 12 + 7);
         // 改月份，保留年份
-        assert_eq!(p.with_month(3).as_months(), 2 * 12 + 3);
+        assert_eq!(p.with_subyear_month(3).as_months(), 2 * 12 + 3);
     }
 
     #[test]
     fn test_const_context() {
         const P: Period = Period::from_years(2).m(7);
         const YEARS: i64 = P.as_years();
-        const MONTHS: i64 = P.month();
+        const MONTHS: i64 = P.subyear_month();
         const SUM: Period = P.add(Period::from_months(5));
         assert_eq!(YEARS, 2);
         assert_eq!(MONTHS, 7);

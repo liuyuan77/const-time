@@ -17,7 +17,7 @@
 - **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
 - **时间与内存开销极小**：核心操作全部 **O(1)**——无循环、无递归、无堆分配；`DateTime` 仅 **8 字节**，`TimeRange` **16 字节**，全库唯一静态查找表 96 字节。
-- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> Weekday<OFFSET_MS>` 与 `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；`#[repr(i64)]`，`Monday = 0 … Sunday = 6`，与 `DateTime` 共用同一时区泛型，类型层面绑定时区语境、无查表。
+- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, dow)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；全 `i64` 口径、无枚举、无查表。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
 
 ## 核心卖点：编译期算完，运行时零开销
@@ -34,7 +34,7 @@ const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
 assert_eq!(NEXT.to_date_string(), "2026-10-11");
 
 const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
-assert_eq!(LATER.hour(), 19);
+assert_eq!(LATER.subday_hour(), 19);
 ```
 
 完整演示见 `cargo run --example const_magic`：提醒时间、季度推算、倒计时、时区转换、编译期日期字节。
@@ -51,7 +51,7 @@ assert_eq!(LATER.hour(), 19);
 
 ```toml
 [dependencies]
-const-time = "1.3"
+const-time = "1.3.1"
 ```
 
 ## Cargo features / no_std
@@ -67,10 +67,10 @@ const-time = "1.3"
 
 ```toml
 # 纯 no_std：只有 core，即「无当前时间、无 String」版本
-const-time = { version = "1.3", default-features = false }
+const-time = { version = "1.3.1", default-features = false }
 
 # no_std + Windows 下取当前时间（零依赖 Win32 FFI）
-const-time = { version = "1.3", default-features = false, features = ["win32"] }
+const-time = { version = "1.3.1", default-features = false, features = ["win32"] }
 ```
 
 纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。Windows 目标上 `std` 与 `win32` 同时开启时，`win32` 优先（`now()` 走 Win32 高精度时钟）。
@@ -97,7 +97,7 @@ assert_eq!(next.to_date_string(), "2026-10-11");
 
 // 4) 时区转换
 let utc: UtcDateTime = dt.to_timezone();
-assert_eq!(utc.hour(), 6); // 北京 14:00 → UTC 06:00
+assert_eq!(utc.subday_hour(), 6); // 北京 14:00 → UTC 06:00
 assert_eq!(Timezone::BEIJING, 8 * 3600 * 1000);
 
 // 5) 区间 [start, end)
@@ -151,7 +151,7 @@ const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 
 ```toml
 # 默认时区切到 UTC（两个 tz feature 同时开启时 tz-utc 优先）
-const-time = { version = "1.3", features = ["tz-utc"] }
+const-time = { version = "1.3.1", features = ["tz-utc"] }
 ```
 
 ## 设计约定
