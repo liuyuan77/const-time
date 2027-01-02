@@ -21,6 +21,7 @@
 - **时间与内存开销极小**：核心操作全部 **O(1)**——无循环、无递归、无堆分配；`DateTime` 仅 **8 字节**，`TimeRange` **16 字节**，全库唯一静态查找表 96 字节。
 - **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, iso_day)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；全 `i64` 口径、无枚举、无查表；`iso_day` 遵循 ISO 标准 `1..=7`（`= weekday() + 1`），与 O(1) 逆构造 `from_iso_ywd(iso_year, week, iso_day)` 严格互逆。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
+- **单次等待 `Sleep`（需 `std`）**：内部用私有单调 `Instant` 锚点，可轮询（`is_done` / `remaining`）也可阻塞（`wait`），公开 API 不暴露 `std` 类型；`wait()` 按 `2^24 ms` 分段规避 Windows `INFINITE` 回退，`win32` 下在 Win10 1803+ 使用线程局部复用的高分辨率可等待计时器，失败自动回退。
 
 ## 核心卖点：编译期算完，运行时零开销
 
@@ -47,7 +48,7 @@ assert_eq!(LATER.subday_hour(), 19);
 
 ## 1.0 范围
 
-核心类型 `DateTime`、`Duration`、`Period`、`TimeRange`、`Timezone` 及其构造、运算、时区转换纳入 1.0 稳定性承诺。字符串/字节转换扩展（`src/datetime.rs` 中的 `to_iso_string()`、`to_date_string()`；`src/datetime_string.rs` 中的 `to_iso_date()`、`from_compact_date()` 等）功能可用且已测试，但**暂不纳入 1.0 API 稳定性承诺**，后续版本可能调整细节；这不影响当前使用。no_std 下 `String` 版方法完全不实现（见下方 Cargo features）。
+核心类型 `DateTime`、`Duration`、`Period`、`TimeRange`、`Timezone` 及其构造、运算、时区转换纳入 1.0 稳定性承诺。`Sleep`（需 `std`）是较新的运行时辅助类型，同样不在 1.0 稳定性承诺内。字符串/字节转换扩展（`src/datetime.rs` 中的 `to_iso_string()`、`to_date_string()`；`src/datetime_string.rs` 中的 `to_iso_date()`、`from_compact_date()` 等）功能可用且已测试，但**暂不纳入 1.0 API 稳定性承诺**，后续版本可能调整细节；这不影响当前使用。no_std 下 `String` 版方法完全不实现（见下方 Cargo features）。
 
 ## 安装
 
@@ -66,6 +67,7 @@ const-time = "1.3.1"   # 精确 1.3.x；不要写 "1.3"（可能解析到已废�
 - O(1) 星期几与 ISO 周，全部在 `i64` 毫秒域完成：`DateTime::WEEK_ANCHOR`（本地 `2000-02-28`，周一）、`weekday(self) -> i64`（`0..=6`，0 = 周一）、`iso_ywd(self) -> (iso_year, week, iso_day)`（`week` 为 `1..=52/53`，`iso_day` 按 ISO 8601 为 `1..=7`），以及严格互逆的 `from_iso_ywd(iso_year, week, iso_day)`；无枚举、无查表。
 - `Duration::ZERO`、`Duration::MIN`、`Duration::MAX`（可在 `const` 中使用的 `i64` 毫秒边界常量）。
 - 标量运算符补齐：`i64 * Duration`、`MulAssign<i64>`、`DivAssign<i64>`。
+- `Sleep`（需 `std`）：单调时钟单次等待，可轮询可阻塞，`2^24 ms` 分段，`win32` 下可用 Win32 高分辨率可等待计时器。
 - 复杂度与资源占用承诺（见下文性能章节）：核心全 O(1)、`DateTime` 仅 8 B、唯一静态表 96 B。
 
 **方法改名 / 取消对照（1.2.x → 1.3.1）：**
@@ -92,12 +94,12 @@ const-time = "1.3.1"   # 精确 1.3.x；不要写 "1.3"（可能解析到已废�
 
 ## Cargo features / no_std
 
-本库核心是 `no_std` 的。只有两处依赖标准库——`now()` 和 `String` 格式化，均由 `std` feature 统一隔离：
+本库核心是 `no_std` 的。只有三处依赖标准库——`now()`、`String` 格式化和 `Sleep`，均由 `std` feature 统一隔离：
 
 | Feature | 默认 | 作用 |
 | --- | --- | --- |
-| `std` | ✅ | `now()` 走 `SystemTime`，并提供 `String` 格式化 API（1.0 现状） |
-| `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现（零依赖），与 `std` 同开时优先 |
+| `std` | ✅ | `now()` 走 `SystemTime`，提供 `String` 格式化 API，并启用 `Sleep` |
+| `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟实现，并为 `Sleep` 启用高分辨率可等待计时器（零第三方依赖），与 `std` 同开时优先 |
 | `tz-beijing` | ✅ | 仅让 `Default*` 别名的默认时区取北京时间（UTC+8）；库本身仍用时区泛型参数 |
 | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同时开启时本项优先 |
 
@@ -109,7 +111,7 @@ const-time = { version = "1.3.1", default-features = false }
 const-time = { version = "1.3.1", default-features = false, features = ["win32"] }
 ```
 
-纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。Windows 目标上 `std` 与 `win32` 同时开启时，`win32` 优先（`now()` 走 Win32 高精度时钟）。
+纯 `no_std` 下 `now()`、`Sleep` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化与 `Sleep` 本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。Windows 目标上 `std` 与 `win32` 同时开启时，`win32` 优先（`now()` 走 Win32 高精度时钟）。
 
 ## 快速上手
 
@@ -142,6 +144,19 @@ let r = TimeRange::new(D, D.add(Duration::from_days(1)));
 assert!(r.contains(D));
 assert!(!r.contains(D.add(Duration::from_days(1))));
 ```
+
+## 单次等待 Sleep（需 `std`）
+
+```rust
+use const_time::{Duration, Sleep};
+
+let s = Sleep::from_millis(20);
+assert!(!s.is_done());
+s.wait();
+assert_eq!(s.remaining(), Duration::ZERO);
+```
+
+`Sleep` 用私有单调 `std::time::Instant` 锚点，不受墙钟校时影响，公开签名只用 `Duration` / `i64`。`wait()` 按 `2^24 ms` 分段并在每次醒来后复核剩余时间；`win32` 下在 Win10 1803+ 使用线程局部复用的高分辨率可等待计时器，不可用时回退 `std::thread::sleep`。
 
 ## 可运行示例
 
@@ -212,8 +227,9 @@ const-time = { version = "1.3.1", features = ["tz-utc"] }
 | `to_iso_date_ext::<N>` | O(N)，`N ≤ 16` | 栈上定长缓冲；年份位数有界（≤ 10） |
 | `from_iso_date_ext::<N>` | O(N) | 单遍扫描输入字节，线性即最优；年份数字满 20 位即提前返回 |
 | `now()` | O(1) | 一次系统调用（或 Win32 时钟读取） |
+| `Sleep::wait()`（需 `std`） | O(ceil(ms / 2^24)) | 有界分段单调等待，不涉及历法计算 |
 
-库内循环只出现在 ISO 字节字符串工具（`to_iso_date_ext` / `from_iso_date_ext`）中，且次数有界（≤ 20 位数字）；所有历法计算都是查表与算术。唯一的堆分配是 `std` 下 `to_*_string()` 返回的那个 `String`。
+所有历法计算均无循环，为查表与算术。库内仅有的循环都有界：ISO 字节字符串工具（`to_iso_date_ext` / `from_iso_date_ext`，≤ 20 位数字）与 `Sleep::wait()`（每段 `2^24 ms`）。唯一的堆分配是 `std` 下 `to_*_string()` 返回的那个 `String`。
 
 **内存占用——最小可行表示。** 核心 API 零堆分配、零引用计数、零动态容器：
 

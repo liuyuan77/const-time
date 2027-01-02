@@ -22,7 +22,7 @@
 //! | feature | 默认 | 作用 |
 //! | --- | --- | --- |
 //! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
-//! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，与 `std` 同开时本项优先 |
+//! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，并为 `Sleep` 启用高分辨率可等待计时器（零第三方依赖），与 `std` 同开时本项优先 |
 //! | `tz-beijing` | ✅ | 默认时区取北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向该时区 |
 //! | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同开时本项优先 |
 //!
@@ -51,6 +51,7 @@
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
 //! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
+//! - [`Sleep`]：单次本地等待，可轮询可阻塞，公开 API 不暴露 `std` 类型（需 `std` feature）
 //!
 //! # 示例
 //!
@@ -85,12 +86,16 @@ mod duration;
 mod duration_float;
 mod period;
 mod range;
+#[cfg(feature = "std")]
+mod sleep;
 mod timezone;
 
 pub use datetime::{BeijingDateTime, DateTime, DefaultDateTime, UtcDateTime};
 pub use duration::Duration;
 pub use period::Period;
 pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
+#[cfg(feature = "std")]
+pub use sleep::Sleep;
 pub use timezone::Timezone;
 
 /// 北京时间偏移（毫秒，UTC+8），便于下游做 const 泛型参数。

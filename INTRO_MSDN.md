@@ -16,7 +16,8 @@
 - **物理与历法分离**：`Duration` 是精确毫秒，`Period` 是按日历计算的年月；一个月有 28～31 天，不会被当成固定毫秒数。
 - **星期几与 ISO 周 O(1)**：以显式常量 `DateTime::WEEK_ANCHOR`（当地 `2000-02-28 00:00:00.000`，周一）为锚点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, iso_day)` 在 `i64` 毫秒域取余/整除直接得出；全 `i64` 口径、无枚举、全 const、无查表；`iso_day` 为 ISO 标准 `1..=7`（`= weekday() + 1`），与 O(1) 逆构造 `from_iso_ywd(iso_year, week, iso_day)` 严格互逆。
 - **时间与内存开销极小**：核心运算全为 O(1)——无循环、无递归、零堆分配；`DateTime` 仅 8 字节，`TimeRange` 16 字节，唯一的静态表 96 字节。
-- **零依赖、no_std**：核心只依赖 `core`；`std` 只用于 `now()` 与 `String` 格式化，另有 Windows 平台 `win32` 优化。
+- **单次等待 Sleep（需 `std`）**：单调时钟锚点，可轮询可阻塞，公开签名只用 `Duration` / `i64`；按 `2^24 ms` 分段规避 Windows `INFINITE` 回退，`win32` 下可用 Win10 1803+ 高分辨率可等待计时器，失败自动回退。
+- **零依赖、no_std**：核心只依赖 `core`；`std` 只用于 `now()`、`String` 格式化与 `Sleep`，另有 Windows 平台 `win32` 优化。
 - **小而可审计**：代码量小、模块直接、无宏魔法、无第三方依赖。
 
 ## 安装
@@ -59,8 +60,8 @@ assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
 
 | 模式 | 配置 | 能力 |
 | --- | --- | --- |
-| 默认 `std` | `const-time = "1.3.1"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
-| 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API；全部 const 运算、时区转换、字节日期 API 可用 |
+| 默认 `std` | `const-time = "1.3.1"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API 与 `Sleep` |
+| 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API、无 `Sleep`；全部 const 运算、时区转换、字节日期 API 可用 |
 | `no_std` + Win32 | `features = ["win32"]` | Windows 下用 `GetSystemTimePreciseAsFileTime` 取当前时间，零依赖 |
 
 Windows 目标上 `std` 与 `win32` 同时开启时 `win32` 优先（`now()` 走 Win32 高精度时钟）；`win32` 仅支持 Windows 目标。

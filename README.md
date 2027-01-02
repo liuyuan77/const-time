@@ -21,6 +21,7 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
 - **Weekday & ISO week in O(1):** anchored at the explicit constant date `DateTime::WEEK_ANCHOR` (local `2000-02-28 00:00:00.000`, Monday), `weekday(self) -> i64` (`0..=6`, 0 = Monday) and `iso_ywd(self) -> (iso_year, week, iso_day)` compute from `self.diff(Self::WEEK_ANCHOR)` directly in the `i64` millisecond domain — remainder for the weekday, quotient for the ISO week number; plain `i64` throughout, no enum, no lookup table. `iso_day` follows ISO 8601 `1..=7` (`= weekday() + 1`), and `from_iso_ywd(iso_year, week, iso_day)` is its strict O(1) inverse.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
+- **Single-shot `Sleep` (`std` only):** monotonic `Instant` anchor, pollable (`is_done` / `remaining`) and blocking (`wait`), with no `std` types in its public API. `wait()` caps each step at `2^24 ms` to avoid the Windows `INFINITE` fallback; under `win32` on Windows 10 1803+ it uses a thread-local high-resolution waitable timer, falling back to `std::thread::sleep` on any failure.
 
 ## Why const-time
 
@@ -49,7 +50,7 @@ Both `from_duration()` and `from_period()` are measured from the same epoch: **`
 
 ## 1.0 scope
 
-The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` — and their constructors, arithmetic, and timezone conversion are covered by the 1.0 stability commitment. The string/byte conversion helpers (`to_iso_string()`, `to_date_string()` in `src/datetime.rs`; `to_iso_date()`, `from_compact_date()` etc. in `src/datetime_string.rs`) are functional and tested, but are **not yet covered by the 1.0 API stability guarantee**; their details may be adjusted in future releases. This does not affect current usage. Under `no_std`, the `String`-based helpers are not implemented at all (see Cargo features below).
+The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` — and their constructors, arithmetic, and timezone conversion are covered by the 1.0 stability commitment. `Sleep` (`std` only) is a newer runtime helper and is likewise outside the 1.0 stability commitment. The string/byte conversion helpers (`to_iso_string()`, `to_date_string()` in `src/datetime.rs`; `to_iso_date()`, `from_compact_date()` etc. in `src/datetime_string.rs`) are functional and tested, but are **not yet covered by the 1.0 API stability guarantee**; their details may be adjusted in future releases. This does not affect current usage. Under `no_std`, the `String`-based helpers are not implemented at all (see Cargo features below).
 
 ## Installation
 
@@ -68,6 +69,7 @@ const-time = "1.3.1"   # exact 1.3.x; do not write "1.3" (could resolve to depre
 - O(1) weekday / ISO week in the `i64` millisecond domain: `DateTime::WEEK_ANCHOR` (`2000-02-28`, local Monday), `weekday(self) -> i64` (`0..=6`, 0 = Monday), `iso_ywd(self) -> (iso_year, week, iso_day)` (`week` `1..=52/53`, `iso_day` `1..=7` per ISO 8601), and its strict inverse `from_iso_ywd(iso_year, week, iso_day)`. No enum, no lookup table.
 - `Duration::ZERO`, `Duration::MIN`, `Duration::MAX` (const `i64`-ms bounds).
 - Scalar operator symmetry: `i64 * Duration`, `MulAssign<i64>`, `DivAssign<i64>`.
+- `Sleep` (`std` only): monotonic single-shot wait with polling and blocking APIs, `2^24 ms` chunking, and optional Win32 high-resolution timer under `win32`.
 - Complexity / footprint guarantees documented below (O(1) core math, 8 B `DateTime`, 96 B static table).
 
 **Renamed / removed methods (1.2.x → 1.3.1):**
@@ -94,12 +96,12 @@ const-time = "1.3.1"   # exact 1.3.x; do not write "1.3" (could resolve to depre
 
 ## Cargo features / no_std
 
-The crate is `no_std` at its core. Only two things depend on the standard library — `now()` and `String` formatting — and both are gated behind `std`:
+The crate is `no_std` at its core. Only three things depend on the standard library — `now()`, `String` formatting, and `Sleep` — and all are gated behind `std`:
 
 | Feature | Default | Effect |
 | --- | --- | --- |
-| `std` | ✅ | `now()` via `SystemTime` + `String` formatting APIs (the 1.0 status quo) |
-| `win32` | ❌ | Win32 platform optimization: on Windows, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`, zero deps); takes priority over `std` when both are enabled |
+| `std` | ✅ | `now()` via `SystemTime`, `String` formatting APIs, and `Sleep` |
+| `win32` | ❌ | Win32 platform optimization: on Windows, swaps in a Win32-backed clock (`GetSystemTimePreciseAsFileTime`) and a high-resolution waitable timer for `Sleep` (zero third-party deps); takes priority over `std` when both are enabled |
 | `tz-beijing` | ✅ | Default timezone = Beijing (UTC+8) for the `Default*` aliases only; the library itself still uses the timezone generic parameter |
 | `tz-utc` | ❌ | Default timezone = UTC; takes priority when both `tz-*` features are enabled |
 
@@ -111,7 +113,7 @@ const-time = { version = "1.3.1", default-features = false }
 const-time = { version = "1.3.1", default-features = false, features = ["win32"] }
 ```
 
-In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). On Windows, `win32` takes priority over `std` when both are enabled (`now()` uses the Win32 high-resolution clock).
+In pure `no_std`, neither `now()`, `Sleep`, nor the three `*_string()` methods exist. This is deliberate: string formatting and `Sleep` are outside the 1.0 stability commitment, so leaving them out of `no_std` entirely adds no future API baggage — they can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). On Windows, `win32` takes priority over `std` when both are enabled (`now()` uses the Win32 high-resolution clock).
 
 ## Quick start
 
@@ -144,6 +146,19 @@ let r = TimeRange::new(D, D.add(Duration::from_days(1)));
 assert!(r.contains(D));
 assert!(!r.contains(D.add(Duration::from_days(1))));
 ```
+
+## Sleep (std only)
+
+```rust
+use const_time::{Duration, Sleep};
+
+let s = Sleep::from_millis(20);
+assert!(!s.is_done());
+s.wait();
+assert_eq!(s.remaining(), Duration::ZERO);
+```
+
+`Sleep` uses a private monotonic `std::time::Instant` anchor (no wall-clock jumps) and exposes only `Duration` / `i64` in its public API. `wait()` sleeps in bounded `2^24 ms` chunks and rechecks the remaining time after each wake-up; with `win32` on Windows 10 1803+, it uses a thread-local high-resolution waitable timer and falls back to `std::thread::sleep` if unavailable.
 
 ## Runnable examples
 
@@ -214,8 +229,9 @@ const-time = { version = "1.3.1", features = ["tz-utc"] }
 | `to_iso_date_ext::<N>` | O(N), `N ≤ 16` | fixed stack buffer; bounded year digits (≤ 10) |
 | `from_iso_date_ext::<N>` | O(N) | single pass over the input bytes; linear is optimal; stops after 20 year digits |
 | `now()` | O(1) | one system call (or Win32 clock read) |
+| `Sleep::wait()` (`std`) | O(ceil(ms / 2^24)) | bounded chunked monotonic wait; no calendar math |
 
-The only loops in the library live in the ISO byte-string helpers (`to_iso_date_ext` / `from_iso_date_ext`), with bounded iterations (≤ 20 digits); all calendar math is table lookup and arithmetic. The only heap allocation is the single `String` returned by the `std`-only `to_*_string()` helpers.
+All calendar math is loop-free table lookup and arithmetic. The only loops in the library are bounded: the ISO byte-string helpers (`to_iso_date_ext` / `from_iso_date_ext`, ≤ 20 digits) and `Sleep::wait()` (`2^24 ms` per chunk). The only heap allocation is the single `String` returned by the `std`-only `to_*_string()` helpers.
 
 **Memory — minimal representation.** No heap allocation, no reference counting, no dynamic containers in the core APIs:
 

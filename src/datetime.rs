@@ -210,7 +210,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     ///
     /// 开启 `win32` 且目标为 Windows 时提供；与 std 版互斥，同开时本实现优先
     /// （无论 `std` 是否开启），`now()` 走 `GetSystemTimePreciseAsFileTime`。
-    /// FILETIME 从 1601 基准换算，时区偏移由关联常量 [`Self::FILETIME_EPOCH`] 在编译期叠加。
+    /// FILETIME 从 1601 基准换算，时区偏移由私有常量 `Self::FILETIME_EPOCH` 在编译期叠加。
     #[cfg(all(feature = "win32", target_os = "windows"))]
     pub fn now() -> DateTime<OFFSET_MS> {
         // Win32 高精度时钟：零依赖、仅供此处使用。
