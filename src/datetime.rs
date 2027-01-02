@@ -21,6 +21,28 @@
 //!
 //! 3. **精确时间段**：从指定时区的基准点（2000-03-01）起算的精确时长(物理时间单位)
 //!    `BeijingDateTime::from_duration(Duration::from_days(30).h(17).min(45).s(11).ms(200))`
+//!
+//! # 后缀 `1` 与基数约定
+//!
+//! 方法名末尾的 `1` **只用于消歧**：当同一 `sub*` 命名体系里同时存在 0-based 与 1-based
+//! 两套口径时，1-based 一侧带后缀 `1`。本类型中仅 4 个方法带 `1`：
+//!
+//! - `subyear_month1()` / `with_subyear_month1()`：1..=12（对应 [`crate::Period`] 的
+//!   `subyear_month()` / `with_subyear_month()` 为 0..=11）
+//! - `submonth_day1()` / `with_submonth_day1()`：1..=31（对应 `Duration` / `Period`
+//!   全部子单位的 0-based 体系）
+//!
+//! 其余方法不带 `1`，但按各自口径分为三类，勿以上述后缀反推基数：
+//!
+//! - **base0**：`subday_hour()`（0..=23）、`subhour_minute()`（0..=59）、
+//!   `subminute_second()`（0..=59）、`subsecond_millis()`（0..=999）及对应 `with_*`，
+//!   `weekday()`（0..=6，0 = 周一），以及 `Duration` / `Period` 的全部子单位；
+//!   `year()` 采用虚拟 0 年，同样按 base0 处理
+//! - **依公历 / ISO 标准 1-based、无 0-based 同名对手**：`from_ymd()`、`ymd()`、
+//!   `ymd_hms()`（月、日为 1-based，时/分/秒/毫秒仍为 0-based），`iso_ywd()` /
+//!   `from_iso_ywd()`（ISO 8601 `YYYY-Www-D`，`week` 1..=52/53、`iso_day` 1..=7），
+//!   以及日期字符串格式化方法
+//! - **偏移量 / 运算**：`y()` / `m()` / `d()` / `h()` 等链式增减，参数为有符号增量，无基数概念
 
 //! # 公开 API 速查
 //!
@@ -42,9 +64,8 @@
 //! | 格式化 | `to_iso_string()` | ISO 8601 格式 |
 //! |       | `to_date_string()` | 日期部分 |
 //! |       | `to_time_string()` | 时间部分 |
-//! | 运算 | `diff(other)` | 返回 Duration |
 //! | 视图 | `as_duration()` | 获取内部 Duration 值 |
-//! | 星期 | `WEEK_ANCHOR`, `weekday()`, `iso_ywd()`, `from_iso_ywd()` | 星期几（0-6）与 ISO 周日期（`D` 1-7）互转 |
+//! | 星期 | `WEEK_ANCHOR`, `weekday()`, `iso_ywd()`, `from_iso_ywd()` | 星期几（0-6）与 ISO 周日期（`week`/`D` 均为 1 起步，见上文约定）互转 |
 //! | 运算 | `diff(other)` | 返回 Duration |
 //! |      | `sub(duration)` | 精确时长减 |
 //! |      | `lt()`, `le()`, `eq()` | const 比较 |
@@ -544,6 +565,9 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// ISO 8601 周日期：`(iso_year, week, iso_day)`
     ///
+    /// `week` 与 `iso_day` 遵循 ISO 8601 标准的 1-based 定义（对应 `YYYY-Www-D`），
+    /// 与 [`Self::weekday`] 的 0-based 星期索引相差 1；无 0-based 同名版本，故方法名不带后缀 `1`。
+    ///
     /// - 周一为一周第一天，第 1 周是包含当年 1 月 4 日（等价于含当年第一个周四）的那一周；
     /// - `iso_year` 由**本周周四**的公历年决定，因此 1 月初可能归属上一 ISO 年、12 月末可能归属下一 ISO 年；
     /// - `week` 范围 `1..=52/53`，由周一序号之差求得（整除）；
@@ -585,7 +609,8 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
 
     /// 由 ISO 8601 周日期构造本时区的本地零点：`(iso_year, week, iso_day)`
     ///
-    /// 与 [`Self::iso_ywd`] 严格互逆：`from_iso_ywd(dt.iso_ywd()) == dt`。
+    /// `week` 与 `iso_day` 遵循 ISO 8601 标准的 1-based 输入（与 [`Self::iso_ywd`] 同口径）。
+    /// 严格互逆：`from_iso_ywd(dt.iso_ywd()) == dt`。
     /// 星期参数采用 ISO 标准 `1..=7`（周一 = 1 … 周日 = 7），直接对应 ISO 字符串
     /// `YYYY-Www-D` 的第三段；`week` 为 `1..=52/53`，第 1 周即包含当年 1 月 4 日的那一周。
     ///
