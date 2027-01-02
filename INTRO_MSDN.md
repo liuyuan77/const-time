@@ -5,7 +5,7 @@
 - crates.io：<https://crates.io/crates/const-time>
 - docs.rs：<https://docs.rs/const-time>
 - GitHub：<https://github.com/liuyuan77/const-time>
-- 当前版本：**1.3.0**（2026-12-30）
+- 当前版本：**1.3.1**（2026-12-31）
 - MSRV：Rust 1.70
 
 ## 为什么选 const-time
@@ -14,7 +14,7 @@
 - **时区即类型**：`DateTime<const OFFSET_MS: i64>` 把时区偏移作为参数，编译期保证时区正确，不需要运行时查表。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（目标时区当地读数），拷贝即赋值。
 - **物理与历法分离**：`Duration` 是精确毫秒，`Period` 是按日历计算的年月；一个月有 28～31 天，不会被当成固定毫秒数。
-- **星期几与 ISO 周 O(1)**：以显式常量 `DateTime::WEEK_ANCHOR`（当地 `2000-02-28 00:00:00.000`，周一）为锚点，`weekday(self) -> Weekday<OFFSET_MS>` 与 `iso_ywd(self)` 在 `i64` 毫秒域取余/整除直接得出；`#[repr(i64)]` 枚举 `Monday = 0 … Sunday = 6`，星期同样绑定时区泛型、全 const、无查表。
+- **星期几与 ISO 周 O(1)**：以显式常量 `DateTime::WEEK_ANCHOR`（当地 `2000-02-28 00:00:00.000`，周一）为锚点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, dow)` 在 `i64` 毫秒域取余/整除直接得出；全 `i64` 口径、无枚举、全 const、无查表。
 - **时间与内存开销极小**：核心运算全为 O(1)——无循环、无递归、零堆分配；`DateTime` 仅 8 字节，`TimeRange` 16 字节，唯一的静态表 96 字节。
 - **零依赖、no_std**：核心只依赖 `core`；`std` 只用于 `now()` 与 `String` 格式化，另有 Windows 平台 `win32` 优化。
 - **小而可审计**：代码量小、模块直接、无宏魔法、无第三方依赖。
@@ -23,14 +23,14 @@
 
 ```toml
 [dependencies]
-const-time = "1.3"
+const-time = "1.3.1"
 ```
 
 纯 `no_std` 构建：
 
 ```toml
 [dependencies]
-const-time = { version = "1.3", default-features = false }
+const-time = { version = "1.3.1", default-features = false }
 ```
 
 ## 30 秒上手
@@ -45,7 +45,7 @@ const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
 assert_eq!(NEXT.to_date_string(), "2026-10-11");
 
 const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
-assert_eq!(LATER.hour(), 19);
+assert_eq!(LATER.subday_hour(), 19);
 ```
 
 `no_std` 下用字节日期 API 替代 `String` 格式化：
@@ -59,7 +59,7 @@ assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
 
 | 模式 | 配置 | 能力 |
 | --- | --- | --- |
-| 默认 `std` | `const-time = "1.3"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
+| 默认 `std` | `const-time = "1.3.1"` | `now()` 走 `SystemTime`，提供 `String` 格式化 API |
 | 纯 `no_std` | `default-features = false` | 无 `now()`、无 `String` API；全部 const 运算、时区转换、字节日期 API 可用 |
 | `no_std` + Win32 | `features = ["win32"]` | Windows 下用 `GetSystemTimePreciseAsFileTime` 取当前时间，零依赖 |
 

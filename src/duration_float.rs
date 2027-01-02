@@ -17,8 +17,22 @@
 //! 在 2^53 范围内 i64 ↔ f64 往返转换完全精确，零损失。
 //!
 
+use core::fmt;
+
 use super::Duration;
-use crate::duration_ns::{round_ties_even_f64, TryFromFloatSecsError};
+
+/// 浮点秒转换失败：输入为负数、非有限值或超出 `Duration` 可表示范围
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct TryFromFloatSecsError;
+
+impl fmt::Display for TryFromFloatSecsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("cannot convert float seconds to Duration: value is negative, non-finite, or out of range")
+    }
+}
+
+#[cfg(feature = "std")]
+impl std::error::Error for TryFromFloatSecsError {}
 
 // 复用 duration.rs 中定义的常量
 const MS_PER_SEC: f64 = 1000.0;
@@ -89,6 +103,8 @@ impl Duration {
 
     // ============================================================
     // 对齐 std::time::Duration 的浮点 API（非破坏性扩展）
+    // 注意：原有 from_secs_f64 保留 1.3.0 截断/饱和语义不变；
+    // try_from_secs_f64 才是 std 的四舍五入 + 校验语义。
     // ============================================================
 
     /// 由 f32 秒创建（与 [`Self::from_secs_f64`] 一致，截断到毫秒）
@@ -97,7 +113,7 @@ impl Duration {
     }
 
     /// 由 f64 秒创建，四舍五入（ties-to-even）到毫秒；
-    /// 负数、非有限值或超出 `i64` 毫秒范围时返回 `Err`（与 std 语义一致）
+    /// 负数、非有限值或超出 `i64` 毫秒范围时返回 `Err`（std 语义）
     pub fn try_from_secs_f64(secs: f64) -> Result<Self, TryFromFloatSecsError> {
         if !secs.is_finite() || secs < 0.0 {
             return Err(TryFromFloatSecsError);
@@ -123,9 +139,10 @@ impl Duration {
         self.as_secs_f64() as f32
     }
 
-    /// `Duration * f64`，四舍五入到毫秒；rhs 为负/非有限或结果溢出时 panic
+    /// `Duration * f64`，四舍五入（ties-to-even）到毫秒；
+    /// rhs 非有限或结果溢出时 panic（允许负值，与 i64 有符号语义一致）
     pub fn mul_f64(self, rhs: f64) -> Self {
-        assert!(rhs.is_finite() && rhs >= 0.0, "cannot multiply Duration by negative or non-finite f64");
+        assert!(rhs.is_finite(), "cannot multiply Duration by non-finite f64");
         let ms = round_ties_even_f64(self.ms as f64 * rhs);
         assert!(
             ms >= i64::MIN as f64 && ms <= i64::MAX as f64,
@@ -138,9 +155,10 @@ impl Duration {
         self.mul_f64(rhs as f64)
     }
 
-    /// `Duration / f64`，四舍五入到毫秒；rhs <= 0 / 非有限或结果溢出时 panic
+    /// `Duration / f64`，四舍五入（ties-to-even）到毫秒；
+    /// rhs 为 0 / 非有限或结果溢出时 panic
     pub fn div_f64(self, rhs: f64) -> Self {
-        assert!(rhs.is_finite() && rhs > 0.0, "cannot divide Duration by non-positive or non-finite f64");
+        assert!(rhs.is_finite() && rhs != 0.0, "cannot divide Duration by zero or non-finite f64");
         let ms = round_ties_even_f64(self.ms as f64 / rhs);
         assert!(
             ms >= i64::MIN as f64 && ms <= i64::MAX as f64,
@@ -161,17 +179,27 @@ impl Duration {
     pub fn div_duration_f32(self, rhs: Self) -> f32 {
         self.div_duration_f64(rhs) as f32
     }
+}
 
-    /// 向零取整的 Duration 间整数除法（吸收 std nightly API）
-    pub const fn div_duration_floor(self, rhs: Self) -> u128 {
-        assert!(self.ms >= 0 && rhs.ms > 0, "invalid operands for div_duration_floor");
-        (self.ms / rhs.ms) as u128
-    }
-
-    /// 向上取整的 Duration 间整数除法（吸收 std nightly API）
-    pub const fn div_duration_ceil(self, rhs: Self) -> u128 {
-        assert!(self.ms >= 0 && rhs.ms > 0, "invalid operands for div_duration_ceil");
-        ((self.ms + rhs.ms - 1) / rhs.ms) as u128
+/// 纯 core 实现的 ties-to-even 舍入（no_std 可用）；x 须为有限值且在 i64 范围内
+fn round_ties_even_f64(x: f64) -> f64 {
+    let trunc_i = x as i128;
+    let trunc = trunc_i as f64;
+    let frac = x - trunc;
+    if frac > 0.5 {
+        trunc + 1.0
+    } else if frac < -0.5 {
+        trunc - 1.0
+    } else if frac == 0.5 || frac == -0.5 {
+        if trunc_i % 2 == 0 {
+            trunc
+        } else if frac > 0.0 {
+            trunc + 1.0
+        } else {
+            trunc - 1.0
+        }
+    } else {
+        trunc
     }
 }
 
@@ -223,20 +251,28 @@ mod tests {
 
     #[test]
     fn test_std_aligned_float_api() {
-        assert_eq!(Duration::from_secs_f32(1.5).as_millis(), 1500);
-        assert_eq!(Duration::try_from_secs_f64(1.2345), Ok(Duration::from_millis(1234)));
+        // try_from_secs_f64：ties-to-even 四舍五入到 ms，拒绝非法输入
+        assert_eq!(Duration::try_from_secs_f64(1.2345), Ok(Duration::from_millis(1234))); // ties-to-even
         assert_eq!(Duration::try_from_secs_f64(1.2346), Ok(Duration::from_millis(1235)));
+        assert_eq!(Duration::try_from_secs_f64(0.001_5), Ok(Duration::from_millis(2)));
+        assert_eq!(Duration::try_from_secs_f32(2.7), Ok(Duration::from_millis(2700)));
         assert!(Duration::try_from_secs_f64(-1.0).is_err());
         assert!(Duration::try_from_secs_f64(f64::NAN).is_err());
-        assert!(Duration::try_from_secs_f32(1e30).is_err());
+        assert!(Duration::try_from_secs_f64(f64::INFINITY).is_err());
+        assert!(Duration::try_from_secs_f64(1e30).is_err());
+
+        // 原有 from_secs_f64 保持截断/饱和语义
+        assert_eq!(Duration::from_secs_f64(0.0016).as_millis(), 1);
+        assert_eq!(Duration::from_secs_f32(1.5).as_millis(), 1500);
         assert_eq!(Duration::from_millis(1500).as_secs_f32(), 1.5);
-        assert_eq!(Duration::from_millis(1500).mul_f64(2.0), Duration::from_secs(3));
-        assert_eq!(Duration::from_millis(1500).mul_f32(2.0), Duration::from_secs(3));
-        assert_eq!(Duration::from_millis(1500).div_f64(2.0), Duration::from_millis(750));
-        assert_eq!(Duration::from_millis(1500).div_f32(2.0), Duration::from_millis(750));
-        assert_eq!(Duration::from_secs(1).div_duration_f64(Duration::from_millis(250)), 4.0);
-        assert_eq!(Duration::from_secs(1).div_duration_f32(Duration::from_millis(250)), 4.0);
-        assert_eq!(Duration::from_secs(1).div_duration_floor(Duration::from_millis(300)), 3);
-        assert_eq!(Duration::from_secs(1).div_duration_ceil(Duration::from_millis(300)), 4);
+
+        // 乘除与比例（允许负值）
+        assert_eq!(Duration::from_millis(1500).mul_f64(2.0).as_millis(), 3000);
+        assert_eq!(Duration::from_millis(1500).div_f64(0.5).as_millis(), 3000);
+        assert_eq!(Duration::from_millis(1000).mul_f64(-2.0).as_millis(), -2000);
+        assert_eq!(Duration::from_millis(1000).mul_f32(0.5).as_millis(), 500);
+        assert_eq!(Duration::from_millis(1000).div_f32(2.0).as_millis(), 500);
+        assert!((Duration::from_millis(1000).div_duration_f64(Duration::from_millis(400)) - 2.5).abs() < f64::EPSILON);
+        assert_eq!(Duration::from_millis(1000).div_duration_f32(Duration::from_millis(500)), 2.0);
     }
 }

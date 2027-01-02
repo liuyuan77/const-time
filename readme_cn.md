@@ -17,9 +17,8 @@
 - **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
 - **时间与内存开销极小**：核心操作全部 **O(1)**——无循环、无递归、无堆分配；`DateTime` 仅 **8 字节**，`TimeRange` **16 字节**，全库唯一静态查找表 96 字节。
-- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> Weekday<OFFSET_MS>` 与 `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；`#[repr(i64)]`，`Monday = 0 … Sunday = 6`，与 `DateTime` 共用同一时区泛型，类型层面绑定时区语境、无查表。
+- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, dow)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；全 `i64` 口径、无枚举、无查表。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
-- **双时长表示**：核心 `Duration` 为 `i64` 毫秒（8 B、紧凑）；补充类型 `DurationNs` 为 `i128` 纳秒（16 B），无损对标 `std::time::Duration`，提供 `ZERO`/`MAX`、checked/saturating 运算、浮点运算、`DisplaySeconds` 与 std 边界互转。
 
 ## 核心卖点：编译期算完，运行时零开销
 
@@ -35,7 +34,7 @@ const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
 assert_eq!(NEXT.to_date_string(), "2026-10-11");
 
 const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
-assert_eq!(LATER.hour(), 19);
+assert_eq!(LATER.subday_hour(), 19);
 ```
 
 完整演示见 `cargo run --example const_magic`：提醒时间、季度推算、倒计时、时区转换、编译期日期字节。
@@ -52,7 +51,7 @@ assert_eq!(LATER.hour(), 19);
 
 ```toml
 [dependencies]
-const-time = "1.3"
+const-time = "1.3.1"
 ```
 
 ## Cargo features / no_std
@@ -68,10 +67,10 @@ const-time = "1.3"
 
 ```toml
 # 纯 no_std：只有 core，即「无当前时间、无 String」版本
-const-time = { version = "1.3", default-features = false }
+const-time = { version = "1.3.1", default-features = false }
 
 # no_std + Windows 下取当前时间（零依赖 Win32 FFI）
-const-time = { version = "1.3", default-features = false, features = ["win32"] }
+const-time = { version = "1.3.1", default-features = false, features = ["win32"] }
 ```
 
 纯 `no_std` 下 `now()` 和三个 `*_string()` 方法都不存在。这是刻意的：字符串格式化本就不在 1.0 稳定性承诺内，no_std 下完全不实现不会给后续接口演进留包袱，将来确有需要再补回。其余功能全部可用——包括所有 const 运算、时区转换，以及 `datetime_string.rs` 中的字节数组日期 API（`to_compact_date()`、`to_iso_date()`、`to_iso_date_ext::<N>()`、`from_compact_date()`、`from_iso_date_ext()`）。Windows 目标上 `std` 与 `win32` 同时开启时，`win32` 优先（`now()` 走 Win32 高精度时钟）。
@@ -98,7 +97,7 @@ assert_eq!(next.to_date_string(), "2026-10-11");
 
 // 4) 时区转换
 let utc: UtcDateTime = dt.to_timezone();
-assert_eq!(utc.hour(), 6); // 北京 14:00 → UTC 06:00
+assert_eq!(utc.subday_hour(), 6); // 北京 14:00 → UTC 06:00
 assert_eq!(Timezone::BEIJING, 8 * 3600 * 1000);
 
 // 5) 区间 [start, end)
@@ -134,7 +133,6 @@ cargo run --example dates_bytes   # const 字节日期、扩展年份、往返�
 | --- | --- | --- |
 | `DateTime<OFFSET>` | 时间点 | `Duration`（毫秒，相对 2000-03-01） |
 | `Duration` | 精确时长 | `i64` 毫秒 |
-| `DurationNs` | 纳秒精度时长（对标 `std::time::Duration`） | `i128` 纳秒 |
 | `Period` | 历法时段 | `i64` 月数 |
 | `TimeRange<OFFSET>` | 左闭右开区间 | 两个 `DateTime` |
 | `Timezone` | 时区偏移常量 | `i64` 毫秒 |
@@ -151,26 +149,9 @@ assert_eq!(Timezone::DEFAULT, DEFAULT_OFFSET_MS);
 const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 ```
 
-### 纳秒精度时长（`DurationNs`）
-
-`Duration` 保持 8 B / 毫秒刻度；需要纳秒无损或对齐 `std::time::Duration` API 时使用补充类型 `DurationNs`（`i128` 纳秒，16 B）：
-
-```rust
-use const_time::{Duration, DurationNs};
-
-const D: DurationNs = DurationNs::from_nanos(1_000_000_001);
-assert_eq!((D.as_secs(), D.subsec_nanos()), (1, 1));
-assert_eq!(DurationNs::MAX.as_nanos(), 18_446_744_073_709_551_615_999_999_999);
-
-let exact: DurationNs = Duration::from_millis(1500).into();
-assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));
-```
-
-`std` feature 下提供 `From<std::time::Duration> for DurationNs`、`TryFrom<DurationNs> for std::time::Duration`，以及 `Instant` / `SystemTime` 对 `DurationNs` 的 `+` / `-` 支持。
-
 ```toml
 # 默认时区切到 UTC（两个 tz feature 同时开启时 tz-utc 优先）
-const-time = { version = "1.3", features = ["tz-utc"] }
+const-time = { version = "1.3.1", features = ["tz-utc"] }
 ```
 
 ## 设计约定
@@ -179,6 +160,21 @@ const-time = { version = "1.3", features = ["tz-utc"] }
 - 链式偏移用 SI 单位符号：`.d()` `.h()` `.min()` `.s()` `.ms()`，以及历法的 `.y()` `.m()`
 - 月份穿越按 400 年周期精确计算，含闰年规则；`cross()` 按日历规则精确偏移年月，保留月内偏移，因此实际经过天数取决于目标月份长度（28–31 天），不是误差
 - 支持 `+`/`-` 运算符重载、`Sum`、const 比较（`lt` / `le` / `eq`）
+
+## 夜版增量（`1.3.1-nightly`）
+
+在 1.3.1 之上的非破坏性 std 对齐扩展，仍保持单 `i64` 毫秒表示（无枚举类型、无 128 位时长结构体）：
+
+- 同类型单位常量：`MILLISECOND`、`SECOND`、`MINUTE`、`HOUR`、`DAY`、`WEEK`
+- 亚毫秒构造（`from_micros` / `from_nanos` / `from_nanos_u128`，截断到 ms）与宽读数（`as_micros` / `as_nanos` → `i128`）
+- `abs_diff`、`checked_*` / `saturating_*`（全 `i64` 有符号语义，与 `Mul<i64>` / `Div<i64>` 一致）
+- `from_secs_f32`、`try_from_secs_f64/f32`（ties-to-even，拒绝负值/非有限/溢出）、`as_secs_f32`、`mul/div_f64/f32`、`div_duration_f64/f32`、`TryFromFloatSecsError`
+- `Stopwatch`：无时钟源的纯累计秒表（全 `const` 的 `start`/`tick`/`stop`/`reset`，由调用方喂入经过时长，不依赖 `std` 或任何时钟源）
+- `Sleep`（需 `std`）：单次本地等待，内部持有私有 `Instant` 锚点，提供 `new` / `from_millis` / `reset` / `is_done` / `remaining` / `elapsed` / `wait`；公开签名只用 `Duration` / `i64`，`wait` 按 `2^24 ms` 分段规避 Windows `INFINITE` 回退；Windows 上开启 `win32`（Win10 1803+）改用线程局部复用的高分辨率可等待计时器，零第三方依赖，失败自动回退
+- `pow2_floor(gap)`：`const fn` 向下量化到不超过 `gap` 的最大 2 的幂，无整数除法、`no_std` 可用，倒计时与休眠阶梯共用
+- `Timer`（需 `std`）：两级定时调度器，墙钟定远期先后、进入 `NEAR_WINDOW_MS = 1 << 26`（约 18.6 小时）切单调时钟精确计时，每次只处理最早到期的任务；L1 休眠只取三档 `L1_TIERS = [16, 20, 24]`（`2^16` = 65.5 s 分钟心跳 / `2^20` = 17.5 min / `2^24` = 4.66 h 视界重建），按剩余减半落档，`NEAR_WINDOW_MS = 4 × 2^24` 即 4 个视界周期滚动覆盖 L1 门槛；`add_with_tier` / `add_datetime_with_tier` / `add_after_with_tier` 声明的粒度向下对齐到这三档；`countdown_ms` / `countdown_ms_with` 的 `2^n` 档位读数始终不小于实际休眠步长，触发前复核墙钟防回拨误触发
+
+原有 `from_secs_f64` 沿用 1.3.0 的截断/饱和语义；需要 std 语义请用 `try_from_secs_f64`。
 
 ## 性能与资源占用
 
@@ -204,7 +200,6 @@ const-time = { version = "1.3", features = ["tz-utc"] }
 | --- | --- | --- |
 | `DateTime<OFFSET>` | **8 B** | 一个 `i64` 毫秒读数，`Copy` |
 | `Duration` / `Period` | **8 B** | 一个 `i64` |
-| `DurationNs` | **16 B** | 一个 `i128` 纳秒（与 `std::time::Duration` 同尺寸） |
 | `TimeRange<OFFSET>` | **16 B** | 两个 `DateTime` |
 | `Timezone` | **0 B** | 零大小类型，全部偏移都是关联常量 |
 | 字节日期缓冲 | ≤ 16 B | 栈上 `[u8; N]` |

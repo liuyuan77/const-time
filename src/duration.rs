@@ -11,7 +11,7 @@
 //! - 链式操作方法使用 SI 单位符号：`.ms()`, `.s()`, `.min()`, `.h()`, `.d()`
 //!
 
-use core::ops::{Add, Sub, Mul, Div, Neg, AddAssign, SubAssign};
+use core::ops::{Add, Sub, Mul, Div, Neg, AddAssign, SubAssign, MulAssign, DivAssign};
 
 // ===== 公开常量（无方法支持，供外部使用）=====
 
@@ -29,53 +29,28 @@ pub struct Duration {
 }
 
 impl Duration {
-    // ===== 对齐 std::time::Duration 的关联常量 =====
-
-    /// 零时长，与 `std::time::Duration::ZERO` 对应
+    // ===== 边界常量 =====
+    /// 零时长（等价于 [`Self::zero`]）
     pub const ZERO: Self = Self { ms: 0 };
-    /// 最大时长（有符号 `i64` 毫秒上界）
-    pub const MAX: Self = Self { ms: i64::MAX };
-    /// 最负时长
+    /// 最小可表示时长：`i64::MIN` 毫秒（约 -292,277 年）
     pub const MIN: Self = Self { ms: i64::MIN };
+    /// 最大可表示时长：`i64::MAX` 毫秒（约 +292,277 年）
+    pub const MAX: Self = Self { ms: i64::MAX };
 
-    /// 一毫秒（1 ms），对应 `std::time::Duration::MILLISECOND`
+    // ===== 时间单位常量（与 std::time::Duration 同名同义，值为本类型 1 个单位）=====
+    /// 一毫秒（1 ms）
     pub const MILLISECOND: Self = Self { ms: 1 };
-    /// 一秒（1_000 ms），对应 `std::time::Duration::SECOND`
+    /// 一秒（1_000 ms）
     pub const SECOND: Self = Self { ms: MS_PER_SEC };
-    /// 一分钟（60_000 ms），对应 `std::time::Duration::MINUTE`
+    /// 一分钟（60_000 ms）
     pub const MINUTE: Self = Self { ms: MS_PER_MIN };
-    /// 一小时（3_600_000 ms），对应 `std::time::Duration::HOUR`
+    /// 一小时（3_600_000 ms）
     pub const HOUR: Self = Self { ms: MS_PER_HOUR };
-    /// 一天（86_400_000 ms），对应 `std::time::Duration::DAY`
+    /// 一天（86_400_000 ms）
     pub const DAY: Self = Self { ms: MS_PER_DAY };
-    /// 一周（604_800_000 ms），对应 `std::time::Duration::WEEK`
-    ///
-    /// 最小刻度为 1 ms，`NANOSECOND` / `MICROSECOND` 无法无损表示，
-    /// 需要亚毫秒单位请使用 [`crate::DurationNs`] 的同名常量。
+    /// 一周（604_800_000 ms）；最小刻度 1 ms，无法无损表示亚毫秒单位，
+    /// 故不提供 `NANOSECOND` / `MICROSECOND`
     pub const WEEK: Self = Self { ms: MS_PER_WEEK };
-
-    // ===== 对齐 std::time::Duration 的构造（亚毫秒截断到 ms，详见各方法） =====
-
-    /// 由微秒创建，截断到毫秒（不足 1 ms 的部分丢弃）
-    pub const fn from_micros(micros: u64) -> Self {
-        let ms = (micros / 1_000) as i128;
-        assert!(ms <= i64::MAX as i128, "overflow when converting micros to Duration");
-        Self { ms: ms as i64 }
-    }
-
-    /// 由纳秒创建，截断到毫秒（不足 1 ms 的部分丢弃）
-    pub const fn from_nanos(nanos: u64) -> Self {
-        let ms = (nanos / 1_000_000) as i128;
-        assert!(ms <= i64::MAX as i128, "overflow when converting nanos to Duration");
-        Self { ms: ms as i64 }
-    }
-
-    /// 由 `u128` 纳秒创建，截断到毫秒（超出 `i64` 毫秒范围时 panic）
-    pub const fn from_nanos_u128(nanos: u128) -> Self {
-        let ms = nanos / 1_000_000;
-        assert!(ms <= i64::MAX as u128, "overflow when converting u128 nanos to Duration");
-        Self { ms: ms as i64 }
-    }
 
     // ===== 构造方法 =====
     pub const fn from_millis(ms: i64) -> Self { Self { ms } }
@@ -84,6 +59,31 @@ impl Duration {
     pub const fn from_hours(hours: i64) -> Self { Self { ms: hours * MS_PER_HOUR } }
     pub const fn from_days(days: i64) -> Self { Self { ms: days * MS_PER_DAY } }
     pub const fn from_weeks(weeks: i64) -> Self { Self { ms: weeks * MS_PER_WEEK } }
+    pub const fn zero() -> Self { Self { ms: 0 } }
+
+    // ===== 对齐 std::time::Duration 的亚毫秒构造（截断到 1 ms 刻度）=====
+
+    /// 由微秒创建，不足 1 ms 的部分截断丢弃；超出 `i64` 毫秒范围时 panic
+    pub const fn from_micros(micros: u64) -> Self {
+        let ms = (micros / 1_000) as i128;
+        assert!(ms <= i64::MAX as i128, "overflow when converting micros to Duration");
+        Self { ms: ms as i64 }
+    }
+
+    /// 由纳秒创建，不足 1 ms 的部分截断丢弃；超出 `i64` 毫秒范围时 panic
+    pub const fn from_nanos(nanos: u64) -> Self {
+        let ms = (nanos / 1_000_000) as i128;
+        assert!(ms <= i64::MAX as i128, "overflow when converting nanos to Duration");
+        Self { ms: ms as i64 }
+    }
+
+    /// 由 `u128` 纳秒创建，不足 1 ms 的部分截断丢弃；超出 `i64` 毫秒范围时 panic
+    pub const fn from_nanos_u128(nanos: u128) -> Self {
+        let ms = nanos / 1_000_000;
+        assert!(ms <= i64::MAX as u128, "overflow when converting u128 nanos to Duration");
+        Self { ms: ms as i64 }
+    }
+
     // ===== 便捷构造方法 =====
     pub const fn from_hms(hours: i64, minutes: i64, seconds: i64) -> Self {
         Self::from_hours(hours).min(minutes).s(seconds)
@@ -144,10 +144,11 @@ impl Duration {
     }
 
     // ============================================================
-    // 字段提取方法（一周内的天 0-6 / 一天内的值 0-23 / 0-59 / 0-999）
+    // 子单位字段提取（sub<更大单位>_<子单位>，与标准库 subsec_* 风格一致）
+    // 一周内的天 0-6 / 一天内的小时 0-23 / 0-59 / 0-999
     // ============================================================
 
-    /// 一周内的天序（0..=6，0 表示第 0 天；与 [`Self::as_weeks`] 配套）
+    /// 获取一周内的第几天（0-6，0 表示第 0 天；与 [`Self::as_weeks`] 配套）
     ///
     /// 这是纯时长在 7 天周期内的天序（从 [`Self::ZERO`] 所在的第 0 天起算），
     /// 与具体日期的星期几无关；星期几由 [`crate::DateTime::weekday`] 结合时区计算。
@@ -155,101 +156,70 @@ impl Duration {
         self.ms.rem_euclid(MS_PER_WEEK) / MS_PER_DAY
     }
 
-    /// 一天内的小时数（0..=23；与 [`Self::as_days`] 配套）
+    /// 获取一天内的小时数（0-23；与 [`Self::as_days`] 配套）
     pub const fn subday_hour(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_DAY) / MS_PER_HOUR
     }
 
-    /// 一小时内的分钟数（0..=59；与 [`Self::as_hours`] 配套）
+    /// 获取一小时内的分钟数（0-59；与 [`Self::as_hours`] 配套）
     pub const fn subhour_minute(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_HOUR) / MS_PER_MIN
     }
 
-    /// 一分钟内的秒数（0..=59；与 [`Self::as_mins`] 配套）
+    /// 获取一分钟内的秒数（0-59；与 [`Self::as_mins`] 配套）
     pub const fn subminute_second(&self) -> i64 {
         self.ms.rem_euclid(MS_PER_MIN) / MS_PER_SEC
     }
 
-    // 一秒内的毫秒部分由 std 对齐的 [`Self::subsec_millis`]（0..1000, u32）提供。
-
-    // ===== 旧名称兼容（保留可用，编译期给出过时提示）=====
-
-    /// 已更名为 [`Self::subday_hour`]
-    #[deprecated(note = "use `subday_hour` instead")]
-    pub const fn hour(&self) -> i64 { self.subday_hour() }
-
-    /// 已更名为 [`Self::subhour_minute`]
-    #[deprecated(note = "use `subhour_minute` instead")]
-    pub const fn minute(&self) -> i64 { self.subhour_minute() }
-
-    /// 已更名为 [`Self::subminute_second`]
-    #[deprecated(note = "use `subminute_second` instead")]
-    pub const fn second(&self) -> i64 { self.subminute_second() }
-
-    /// 已更名为 [`Self::subsec_millis`]（返回 `u32`）
-    #[deprecated(note = "use `subsec_millis` instead (returns u32)")]
-    pub const fn millis(&self) -> i64 { self.subsec_millis() as i64 }
+    /// 获取一秒内的毫秒数（0-999；与 [`Self::as_secs`] 配套）
+    pub const fn subsecond_millis(&self) -> i64 {
+        self.ms.rem_euclid(MS_PER_SEC)
+    }
 
     // ============================================================
-    // 重置方法（将指定字段设置为指定值，其他字段保持不变）
+    // 重置方法（将指定子单位字段设置为指定值，其他字段保持不变）
     // ============================================================
 
-    /// 重置一周内的天序为指定值（0-6，0 表示第 0 天，保留周数与日内时间）
+    /// 重置一周内的第几天为指定值（0-6，0 表示第 0 天，保留周数与日内时间）
     ///
-    /// 与 [`Self::with_hour`] 等同构，仅调整纯时长在 7 天周期内的天序，
-    /// 与星期几无关；需要按日期设置星期几时请使用 [`crate::Weekday`] 与
-    /// [`crate::DateTime::WEEK_ANCHOR`] 配合计算。
+    /// 与 [`Self::with_subday_hour`] 等同构，仅调整纯时长在 7 天周期内的天序，
+    /// 与星期几无关；需要按日期求星期几时请使用 [`crate::DateTime::weekday`]。
     pub const fn with_subweek_day(self, subweek_day: i64) -> Self {
         debug_assert!(subweek_day >= 0 && subweek_day <= 6, "subweek_day must be between 0 and 6");
         self.d(subweek_day - self.subweek_day())
     }
 
-    /// 重置小时为指定值（保留天、分钟、秒、毫秒）
-    pub const fn with_hour(self, hour: i64) -> Self {
-        self.h(hour - self.subday_hour())
+    /// 重置一天内的小时数为指定值（保留周数、天数、分钟、秒、毫秒；与 [`Self::subday_hour`] 对应）
+    pub const fn with_subday_hour(self, subday_hour: i64) -> Self {
+        self.h(subday_hour - self.subday_hour())
     }
 
-    /// 重置分钟为指定值（保留天、小时、秒、毫秒）
-    pub const fn with_minute(self, minute: i64) -> Self {
-        debug_assert!(minute >= 0 && minute <= 59, "minute must be between 0 and 59");
-        self.min(minute - self.subhour_minute())
+    /// 重置一小时内的分钟数为指定值（保留天、小时、秒、毫秒；与 [`Self::subhour_minute`] 对应）
+    pub const fn with_subhour_minute(self, subhour_minute: i64) -> Self {
+        debug_assert!(subhour_minute >= 0 && subhour_minute <= 59, "subhour_minute must be between 0 and 59");
+        self.min(subhour_minute - self.subhour_minute())
     }
 
-    /// 重置秒为指定值（保留天、小时、分钟、毫秒）
-    pub const fn with_second(self, second: i64) -> Self {
-        debug_assert!(second >= 0 && second <= 59, "second must be between 0 and 59");
-        self.s(second - self.subminute_second())
+    /// 重置一分钟内的秒数为指定值（保留天、小时、分钟、毫秒；与 [`Self::subminute_second`] 对应）
+    pub const fn with_subminute_second(self, subminute_second: i64) -> Self {
+        debug_assert!(subminute_second >= 0 && subminute_second <= 59, "subminute_second must be between 0 and 59");
+        self.s(subminute_second - self.subminute_second())
     }
 
-    /// 重置毫秒为指定值（保留天、小时、分钟、秒）
-    pub const fn with_millis(self, millis: i64) -> Self {
-        debug_assert!(millis >= 0 && millis <= 999, "millis must be between 0 and 999");
-        self.ms(millis - self.subsec_millis() as i64)
+    /// 重置一秒内的毫秒数为指定值（保留天、小时、分钟、秒；与 [`Self::subsecond_millis`] 对应）
+    pub const fn with_subsecond_millis(self, subsecond_millis: i64) -> Self {
+        debug_assert!(subsecond_millis >= 0 && subsecond_millis <= 999, "subsecond_millis must be between 0 and 999");
+        self.ms(subsecond_millis - self.subsecond_millis())
     }
 }
 
 // ============================================================
-// 对齐 std::time::Duration 的读取与安全运算（非破坏性扩展）
-// 注意：本类型最小刻度为 1 ms 且允许负值；亚毫秒构造会截断，
-// 负值调用 std 风格无符号读取方法时按 rem_euclid 定义返回非负亚秒部分。
-// 需要纳秒无损精度请使用 crate::DurationNs。
+// 对齐 std::time::Duration 的扩展读取与安全运算（非破坏性）
+// 全部沿用 i64 有符号语义：checked_* 只检查溢出，不禁止负值；
+// saturating_* 在 [MIN, MAX] 内饱和；乘除标量与 Mul<i64>/Div<i64> 一致。
+// 最小刻度 1 ms，亚毫秒构造会截断到毫秒。
 // ============================================================
 impl Duration {
-    /// 亚秒毫秒部分（0..1000，基于 `rem_euclid`，负时长也落在非负区间）
-    pub const fn subsec_millis(&self) -> u32 {
-        self.ms.rem_euclid(MS_PER_SEC) as u32
-    }
-
-    /// 亚秒微秒部分（0..1_000_000，始终为 1000 的倍数）
-    pub const fn subsec_micros(&self) -> u32 {
-        self.subsec_millis() * 1_000
-    }
-
-    /// 亚秒纳秒部分（0..1_000_000_000，始终为 1_000_000 的倍数）
-    pub const fn subsec_nanos(&self) -> u32 {
-        self.subsec_millis() * 1_000_000
-    }
-
     /// 总微秒数（用 `i128` 避免 `i64` 毫秒乘法溢出）
     pub const fn as_micros(&self) -> i128 {
         (self.ms as i128) * 1_000
@@ -260,7 +230,7 @@ impl Duration {
         (self.ms as i128) * 1_000_000
     }
 
-    /// 绝对差值；两端跨越 `i64::MIN`/`i64::MAX` 导致结果超界时饱和到 `MAX`
+    /// 绝对差值；跨越 `i64::MIN` / `i64::MAX` 导致结果超界时饱和到 [`Self::MAX`]
     pub const fn abs_diff(self, other: Self) -> Self {
         let d = self.ms.abs_diff(other.ms);
         if d > i64::MAX as u64 {
@@ -270,6 +240,7 @@ impl Duration {
         }
     }
 
+    /// 溢出时返回 `None`
     pub const fn checked_add(self, rhs: Self) -> Option<Self> {
         match self.ms.checked_add(rhs.ms) {
             Some(ms) => Some(Self { ms }),
@@ -277,40 +248,43 @@ impl Duration {
         }
     }
 
+    /// 饱和到 [`Self::MIN`] / [`Self::MAX`]
     pub const fn saturating_add(self, rhs: Self) -> Self {
         Self { ms: self.ms.saturating_add(rhs.ms) }
     }
 
-    /// 结果为负时返回 `None`（与 `std::time::Duration::checked_sub` 对齐）
+    /// 溢出时返回 `None`
     pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
         match self.ms.checked_sub(rhs.ms) {
-            Some(ms) if ms >= 0 => Some(Self { ms }),
-            _ => None,
-        }
-    }
-
-    /// 结果为负时返回 `ZERO`（与 `std::time::Duration::saturating_sub` 对齐）
-    pub const fn saturating_sub(self, rhs: Self) -> Self {
-        let ms = self.ms.saturating_sub(rhs.ms);
-        Self { ms: if ms < 0 { 0 } else { ms } }
-    }
-
-    pub const fn checked_mul(self, rhs: u32) -> Option<Self> {
-        match self.ms.checked_mul(rhs as i64) {
             Some(ms) => Some(Self { ms }),
             None => None,
         }
     }
 
-    pub const fn saturating_mul(self, rhs: u32) -> Self {
-        Self { ms: self.ms.saturating_mul(rhs as i64) }
+    /// 饱和到 [`Self::MIN`] / [`Self::MAX`]
+    pub const fn saturating_sub(self, rhs: Self) -> Self {
+        Self { ms: self.ms.saturating_sub(rhs.ms) }
     }
 
-    pub const fn checked_div(self, rhs: u32) -> Option<Self> {
+    /// `Mul<i64>` 的溢出检查版本
+    pub const fn checked_mul(self, rhs: i64) -> Option<Self> {
+        match self.ms.checked_mul(rhs) {
+            Some(ms) => Some(Self { ms }),
+            None => None,
+        }
+    }
+
+    /// `Mul<i64>` 的饱和版本
+    pub const fn saturating_mul(self, rhs: i64) -> Self {
+        Self { ms: self.ms.saturating_mul(rhs) }
+    }
+
+    /// `Div<i64>` 的除零/溢出检查版本
+    pub const fn checked_div(self, rhs: i64) -> Option<Self> {
         if rhs == 0 {
             return None;
         }
-        match self.ms.checked_div(rhs as i64) {
+        match self.ms.checked_div(rhs) {
             Some(ms) => Some(Self { ms }),
             None => None,
         }
@@ -335,7 +309,7 @@ impl Mul<i64> for Duration {
 
 impl Mul<Duration> for i64 {
     type Output = Duration;
-    fn mul(self, rhs: Duration) -> Duration { Duration { ms: self * rhs.ms } }
+    fn mul(self, rhs: Duration) -> Duration { rhs * self }
 }
 
 impl Div<i64> for Duration {
@@ -360,13 +334,13 @@ impl SubAssign<Duration> for Duration {
     }
 }
 
-impl core::ops::MulAssign<i64> for Duration {
+impl MulAssign<i64> for Duration {
     fn mul_assign(&mut self, rhs: i64) {
         self.ms *= rhs;
     }
 }
 
-impl core::ops::DivAssign<i64> for Duration {
+impl DivAssign<i64> for Duration {
     fn div_assign(&mut self, rhs: i64) {
         self.ms /= rhs;
     }
@@ -374,13 +348,13 @@ impl core::ops::DivAssign<i64> for Duration {
 
 impl core::iter::Sum for Duration {
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        iter.fold(Duration::ZERO, |acc, d| acc.add(d))
+        iter.fold(Duration::zero(), |acc, d| acc.add(d))
     }
 }
 
 impl<'a> core::iter::Sum<&'a Duration> for Duration {
     fn sum<I: Iterator<Item = &'a Duration>>(iter: I) -> Self {
-        iter.fold(Duration::ZERO, |acc, d| acc.add(*d))
+        iter.fold(Duration::zero(), |acc, d| acc.add(*d))
     }
 }
 
@@ -423,12 +397,72 @@ impl Duration {
 
 
 // ============================================================
+// 2 的幂档位量化（倒计时 / 休眠阶梯共用）
+// ============================================================
+
+/// 不超过 `gap` 的最大 2 的幂（毫秒档位），`gap <= 0` 时返回 0
+///
+/// 例如 `pow2_floor(65_535) = 32_768`、`pow2_floor(1) = 1`、
+/// `pow2_floor(i64::MAX) = 1 << 62`。只做最高位定位与一次移位，无整数除法，
+/// 可在 `const` 上下文中直接求值；`no_std` 下同样可用，也可独立用于任意倒计时显示。
+pub const fn pow2_floor(gap: i64) -> i64 {
+    if gap <= 0 {
+        return 0;
+    }
+    let mut shift = 63 - gap.leading_zeros() as i64;
+    if shift > 62 { shift = 62; } // i64::MAX 时避免 1i64 << 63 溢出
+    1i64 << shift
+}
+
+// ============================================================
 // 测试
 // ============================================================
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pow2_floor_boundaries() {
+        const C1: i64 = pow2_floor(65_535);
+        const C2: i64 = pow2_floor(i64::MAX);
+        assert_eq!(C1, 32_768);
+        assert_eq!(C2, 1 << 62);
+        assert_eq!(pow2_floor(-1), 0);
+        assert_eq!(pow2_floor(0), 0);
+        assert_eq!(pow2_floor(1), 1);
+        assert_eq!(pow2_floor(3), 2);
+        assert_eq!(pow2_floor(7), 4);
+        assert_eq!(pow2_floor(8), 8);
+        assert_eq!(pow2_floor(65_536), 65_536);
+        assert_eq!(pow2_floor(1 << 26), 1 << 26);
+    }
+
+    #[test]
+    fn pow2_floor_quantization() {
+        for gap in 1..=100_000 {
+            let q = pow2_floor(gap);
+            assert!(q > 0 && q <= gap, "gap={gap} q={q}");
+            assert_eq!(q.count_ones(), 1, "gap={gap} q={q}");
+            assert!(gap < 2 * q, "gap={gap} q={q}");
+        }
+    }
+
+    #[test]
+    fn test_boundary_constants() {
+        const Z: Duration = Duration::ZERO;
+        const MIN: Duration = Duration::MIN;
+        const MAX: Duration = Duration::MAX;
+
+        assert_eq!(Z, Duration::zero());
+        assert!(Z.is_zero());
+        assert_eq!(MIN.as_millis(), i64::MIN);
+        assert_eq!(MAX.as_millis(), i64::MAX);
+        assert!(MIN.lt(Z) && Z.lt(MAX));
+        // 边界值在字段提取与周域计算中同样安全（rem_euclid / div_euclid 不溢出）
+        assert!((0..=6).contains(&MIN.subweek_day()));
+        assert_eq!(MAX.subsecond_millis(), 807);
+    }
 
     #[test]
     fn test_construction() {
@@ -438,7 +472,7 @@ mod tests {
         assert_eq!(Duration::from_hours(1).as_millis(), 3_600_000);
         assert_eq!(Duration::from_days(1).as_millis(), 86_400_000);
         assert_eq!(Duration::from_weeks(1).as_millis(), 604_800_000);
-        assert_eq!(Duration::ZERO.as_millis(), 0);
+        assert_eq!(Duration::zero().as_millis(), 0);
     }
 
     #[test]
@@ -489,6 +523,24 @@ mod tests {
     }
 
     #[test]
+    fn test_scalar_operator_forms() {
+        let d = Duration::from_secs(3);
+        assert_eq!((2 * d).as_millis(), 6000);
+        assert_eq!((-2 * d).as_millis(), -6000);
+
+        let mut x = Duration::from_secs(3);
+        x *= 2;
+        assert_eq!(x.as_millis(), 6000);
+        x /= 3;
+        assert_eq!(x.as_millis(), 2000);
+
+        // 负数整数除法向零截断，与 Div<i64> 一致
+        let mut y = Duration::from_millis(-5);
+        y /= 2;
+        assert_eq!(y.as_millis(), -2);
+    }
+
+    #[test]
     fn test_abs() {
         let d = Duration::from_secs(-3);
         assert_eq!(d.abs().as_millis(), 3000);
@@ -497,7 +549,7 @@ mod tests {
 
     #[test]
     fn test_is_zero_positive_negative() {
-        assert!(Duration::ZERO.is_zero());
+        assert!(Duration::zero().is_zero());
         assert!(Duration::from_secs(1).is_positive());
         assert!(Duration::from_secs(-1).is_negative());
     }
@@ -572,32 +624,21 @@ mod tests {
         assert_eq!(d.subday_hour(), 1);    // 一天内小时数 (25-24=1)
         assert_eq!(d.subhour_minute(), 1);
         assert_eq!(d.subminute_second(), 1);
-        assert_eq!(d.subsec_millis(), 500);
+        assert_eq!(d.subsecond_millis(), 500);
         
         // 正常情况
         let d = Duration::from_millis(3_661_500);
         assert_eq!(d.subday_hour(), 1);
         assert_eq!(d.subhour_minute(), 1);
         assert_eq!(d.subminute_second(), 1);
-        assert_eq!(d.subsec_millis(), 500);
+        assert_eq!(d.subsecond_millis(), 500);
         
         // 零值
-        let d = Duration::ZERO;
+        let d = Duration::zero();
         assert_eq!(d.subday_hour(), 0);
         assert_eq!(d.subhour_minute(), 0);
         assert_eq!(d.subminute_second(), 0);
-        assert_eq!(d.subsec_millis(), 0);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_deprecated_field_names() {
-        // 旧名称保留可用，返回值与新名称一致，调用时编译器给出过时提示
-        let d = Duration::from_millis(3_661_500);
-        assert_eq!(d.hour(), d.subday_hour());
-        assert_eq!(d.minute(), d.subhour_minute());
-        assert_eq!(d.second(), d.subminute_second());
-        assert_eq!(d.millis(), d.subsec_millis() as i64);
+        assert_eq!(d.subsecond_millis(), 0);
     }
 
     #[test]
@@ -614,7 +655,7 @@ mod tests {
         assert_eq!(Duration::from_days(-8).subweek_day(), 6);
         assert_eq!(Duration::from_days(-9).subweek_day(), 5);
         assert_eq!(Duration::from_millis(MS_PER_WEEK - 1).subweek_day(), 6);
-        assert_eq!(Duration::ZERO.subweek_day(), 0);
+        assert_eq!(Duration::zero().subweek_day(), 0);
     }
 
     #[test]
@@ -628,7 +669,7 @@ mod tests {
         assert_eq!(FIRST.subday_hour(), 9);
         assert_eq!(FIRST.subhour_minute(), 30);
         assert_eq!(FIRST.subminute_second(), 15);
-        assert_eq!(FIRST.subsec_millis(), 500);
+        assert_eq!(FIRST.subsecond_millis(), 500);
         assert_eq!(LAST.subweek_day(), 6);
         assert_eq!(LAST.as_weeks(), 1);
         assert_eq!(D.with_subweek_day(2), D);
@@ -653,10 +694,10 @@ mod tests {
     fn test_with_methods() {
         let d = Duration::from_hms(2, 30, 15).ms(500);
         
-        assert_eq!(d.with_hour(5).as_hms_tuple(), (5, 30, 15));
-        assert_eq!(d.with_minute(45).as_hms_tuple(), (2, 45, 15));
-        assert_eq!(d.with_second(0).as_hms_tuple(), (2, 30, 0));
-        assert_eq!(d.with_millis(0).as_millis(), 2 * 3_600_000 + 30 * 60_000 + 15 * 1000);
+        assert_eq!(d.with_subday_hour(5).as_hms_tuple(), (5, 30, 15));
+        assert_eq!(d.with_subhour_minute(45).as_hms_tuple(), (2, 45, 15));
+        assert_eq!(d.with_subminute_second(0).as_hms_tuple(), (2, 30, 0));
+        assert_eq!(d.with_subsecond_millis(0).as_millis(), 2 * 3_600_000 + 30 * 60_000 + 15 * 1000);
     }
 
     #[test]
@@ -666,7 +707,7 @@ mod tests {
         assert_eq!(Duration::from_secs(3600).as_hms_signed(), (1, 1, 0, 0));
         assert_eq!(Duration::from_secs(60).as_hms_signed(),   (1, 0, 1, 0));
         assert_eq!(Duration::from_secs(1).as_hms_signed(),    (1, 0, 0, 1));
-        assert_eq!(Duration::ZERO.as_hms_signed(),          (0, 0, 0, 0));
+        assert_eq!(Duration::zero().as_hms_signed(),          (0, 0, 0, 0));
 
         // 负数：符号统一为 -1，其余为绝对值
         assert_eq!(Duration::from_secs(-3661).as_hms_signed(), (-1, 1, 1, 1));
@@ -680,72 +721,56 @@ mod tests {
         let d = Duration::from_hms_milli(2, 30, 15, 500);
         assert_eq!(d.as_hms_ms_signed(),          (1, 2, 30, 15, 500));
         assert_eq!((-d).as_hms_ms_signed(),       (-1, 2, 30, 15, 500));
-        assert_eq!(Duration::ZERO.as_hms_ms_signed(), (0, 0, 0, 0, 0));
-    }
-
-    #[test]
-    fn test_std_aligned_constants_and_constructors() {
-        assert_eq!(Duration::default(), Duration::ZERO);
-        assert_eq!(Duration::MAX.as_millis(), i64::MAX);
-        assert_eq!(Duration::from_secs(2).as_millis(), 2000);
-        assert_eq!(Duration::from_micros(1500).as_millis(), 1);
-        assert_eq!(Duration::from_nanos(1_500_000).as_millis(), 1);
-        assert_eq!(Duration::from_nanos_u128(2_999_999).as_millis(), 2);
-    }
-
-    #[test]
-    fn test_std_aligned_accessors() {
-        let d = Duration::from_millis(1500);
-        assert_eq!(d.subsec_millis(), 500);
-        assert_eq!(d.subsec_micros(), 500_000);
-        assert_eq!(d.subsec_nanos(), 500_000_000);
-        assert_eq!(d.as_micros(), 1_500_000);
-        assert_eq!(d.as_nanos(), 1_500_000_000);
-        let neg = Duration::from_millis(-1);
-        assert_eq!(neg.subsec_millis(), 999);
-        assert_eq!(neg.as_nanos(), -1_000_000);
-    }
-
-    #[test]
-    fn test_std_aligned_checked_saturating() {
-        assert_eq!(Duration::from_secs(1).checked_add(Duration::from_secs(2)), Some(Duration::from_secs(3)));
-        assert_eq!(Duration::MAX.checked_add(Duration::from_millis(1)), None);
-        assert_eq!(Duration::MAX.saturating_add(Duration::from_millis(1)), Duration::MAX);
-        assert_eq!(Duration::from_millis(1).checked_sub(Duration::from_millis(2)), None);
-        assert_eq!(Duration::from_millis(1).saturating_sub(Duration::from_millis(2)), Duration::ZERO);
-        assert_eq!(Duration::from_secs(1).checked_mul(3), Some(Duration::from_secs(3)));
-        assert_eq!(Duration::checked_div(Duration::from_secs(1), 0), None);
-        assert_eq!(Duration::from_secs(3).abs_diff(Duration::from_secs(1)), Duration::from_secs(2));
-    }
-
-    #[test]
-    fn test_mul_div_assign() {
-        let mut d = Duration::from_secs(2);
-        d *= 3;
-        d /= 2;
-        assert_eq!(d, Duration::from_secs(3));
+        assert_eq!(Duration::zero().as_hms_ms_signed(), (0, 0, 0, 0, 0));
     }
 
     #[test]
     fn test_unit_constants() {
-        const ONE_SECOND: Duration = Duration::SECOND;
-        const ONE_WEEK: Duration = Duration::WEEK;
-
-        assert_eq!(ONE_SECOND, Duration::from_millis(1_000));
-        assert_eq!(ONE_WEEK, Duration::from_millis(604_800_000));
         assert_eq!(Duration::MILLISECOND, Duration::from_millis(1));
         assert_eq!(Duration::SECOND, Duration::from_millis(1_000));
         assert_eq!(Duration::MINUTE, Duration::from_millis(60_000));
         assert_eq!(Duration::HOUR, Duration::from_millis(3_600_000));
         assert_eq!(Duration::DAY, Duration::from_millis(86_400_000));
-        assert_eq!(Duration::WEEK, Duration::DAY * 7);
-        assert_eq!(Duration::WEEK, 7 * Duration::DAY);
-        assert_eq!(Duration::SECOND * 5, Duration::from_millis(5_000));
+        assert_eq!(Duration::WEEK, Duration::from_millis(604_800_000));
+        const W: Option<Duration> = Duration::DAY.checked_mul(7);
+        assert_eq!(W, Some(Duration::WEEK));
         assert_eq!(5 * Duration::SECOND, Duration::from_millis(5_000));
-        assert_eq!(-2 * Duration::MINUTE, Duration::from_millis(-120_000));
+        const ONE_MIN: Option<Duration> = Duration::SECOND.checked_mul(60);
+        assert_eq!(ONE_MIN, Some(Duration::MINUTE));
+    }
+
+    #[test]
+    fn test_std_aligned_submillis_and_i128_reads() {
+        assert_eq!(Duration::from_micros(1_999).as_millis(), 1);
+        assert_eq!(Duration::from_nanos(2_999_999_999).as_millis(), 2999);
+        assert_eq!(Duration::from_nanos_u128(2_999_999_999).as_millis(), 2999);
+        assert_eq!(Duration::from_millis(-1).as_micros(), -1_000);
+        assert_eq!(Duration::from_millis(-1).as_nanos(), -1_000_000);
+        assert_eq!(Duration::MAX.as_nanos(), i64::MAX as i128 * 1_000_000);
+    }
+
+    #[test]
+    fn test_checked_saturating_abs_diff() {
+        assert_eq!(Duration::MAX.checked_add(Duration::from_millis(1)), None);
+        assert_eq!(Duration::MAX.saturating_add(Duration::from_millis(1)), Duration::MAX);
+        assert_eq!(Duration::MIN.checked_sub(Duration::from_millis(1)), None);
+        assert_eq!(Duration::MIN.saturating_sub(Duration::from_millis(1)), Duration::MIN);
+        // 有符号语义：允许负值结果
         assert_eq!(
-            2 * Duration::HOUR + 30 * Duration::MINUTE,
-            Duration::from_millis(9_000_000)
+            Duration::from_millis(1).checked_sub(Duration::from_millis(2)),
+            Some(Duration::from_millis(-1))
+        );
+        assert_eq!(Duration::MAX.checked_mul(2), None);
+        assert_eq!(Duration::MIN.saturating_mul(2), Duration::MIN);
+        assert_eq!(Duration::from_millis(4).checked_div(0), None);
+        assert_eq!(Duration::from_millis(-5).checked_div(2), Some(Duration::from_millis(-2)));
+        assert_eq!(
+            Duration::from_millis(i64::MIN).abs_diff(Duration::from_millis(i64::MAX)),
+            Duration::MAX
+        );
+        assert_eq!(
+            Duration::from_millis(10).abs_diff(Duration::from_millis(-5)),
+            Duration::from_millis(15)
         );
     }
 }

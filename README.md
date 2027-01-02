@@ -17,9 +17,8 @@ Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scrat
 - **Timezone as a type:** timezones are a const generic parameter, `DateTime<const OFFSET: i64>`, giving compile-time timezone correctness with no runtime overhead.
 - **Single `i64` storage:** internally a millisecond timestamp relative to `2000-03-01 00:00:00.000` in the local timezone; copying is assignment.
 - **Minimal time and memory:** every core operation is **O(1)** — no loops, no recursion, no heap allocation; `DateTime` is **8 bytes**, `TimeRange` **16 bytes**, and the only static table is 96 bytes.
-- **Weekday & ISO week in O(1):** anchored at the explicit constant date `DateTime::WEEK_ANCHOR` (local `2000-02-28 00:00:00.000`, Monday), `weekday(self) -> Weekday<OFFSET_MS>` and `iso_ywd(self) -> (iso_year, week, Weekday<OFFSET_MS>)` compute from `self.diff(Self::WEEK_ANCHOR)` directly in the `i64` millisecond domain — remainder for the weekday, quotient for the ISO week number; `#[repr(i64)]` `Monday = 0 … Sunday = 6`, same const generic as its `DateTime`, timezone context bound at the type level, no lookup table.
+- **Weekday & ISO week in O(1):** anchored at the explicit constant date `DateTime::WEEK_ANCHOR` (local `2000-02-28 00:00:00.000`, Monday), `weekday(self) -> i64` (`0..=6`, 0 = Monday) and `iso_ywd(self) -> (iso_year, week, dow)` compute from `self.diff(Self::WEEK_ANCHOR)` directly in the `i64` millisecond domain — remainder for the weekday, quotient for the ISO week number; plain `i64` throughout, no enum, no lookup table.
 - **Physical vs. calendar time:** `Duration` (exact milliseconds) and `Period` (exact calendar months) have distinct roles. A month has 28–31 days, so it is never treated as a fixed number of milliseconds.
-- **Two duration representations:** `Duration` (`i64` ms, 8 B) is the compact core type; `DurationNs` (`i128` ns, 16 B) is an additive, lossless counterpart to `std::time::Duration` with full `const` support, `ZERO`/`MAX`, checked/saturating arithmetic, float ops, `DisplaySeconds`, and `From`/`TryFrom` conversions at std boundaries.
 
 ## Why const-time
 
@@ -35,7 +34,7 @@ const NEXT: BeijingDateTime = DT.cross(Period::from_months(3));
 assert_eq!(NEXT.to_date_string(), "2026-10-11");
 
 const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
-assert_eq!(LATER.hour(), 19);
+assert_eq!(LATER.subday_hour(), 19);
 ```
 
 Run the full showcase with `cargo run --example const_magic` (reminders, quarter estimates, countdowns, timezone conversion, compile-time date bytes).
@@ -54,7 +53,7 @@ The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` —
 
 ```toml
 [dependencies]
-const-time = "1.3"
+const-time = "1.3.1"
 ```
 
 ## Cargo features / no_std
@@ -70,10 +69,10 @@ The crate is `no_std` at its core. Only two things depend on the standard librar
 
 ```toml
 # Pure no_std — core only; this is the "no wall-clock, no String" build
-const-time = { version = "1.3", default-features = false }
+const-time = { version = "1.3.1", default-features = false }
 
 # no_std + now() on Windows (zero-dependency Win32 FFI)
-const-time = { version = "1.3", default-features = false, features = ["win32"] }
+const-time = { version = "1.3.1", default-features = false, features = ["win32"] }
 ```
 
 In pure `no_std`, neither `now()` nor the three `*_string()` methods exist. This is deliberate: string formatting is outside the 1.0 stability commitment, so leaving it out of `no_std` entirely adds no future API baggage — it can be restored later if there's a real need. Everything else is available, including all const arithmetic, timezone conversion, and the byte-array date APIs in `datetime_string.rs` (`to_compact_date()`, `to_iso_date()`, `to_iso_date_ext::<N>()`, `from_compact_date()`, `from_iso_date_ext()`). On Windows, `win32` takes priority over `std` when both are enabled (`now()` uses the Win32 high-resolution clock).
@@ -100,7 +99,7 @@ assert_eq!(next.to_date_string(), "2026-10-11");
 
 // 4) Timezone conversion
 let utc: UtcDateTime = dt.to_timezone();
-assert_eq!(utc.hour(), 6); // Beijing 14:00 → UTC 06:00
+assert_eq!(utc.subday_hour(), 6); // Beijing 14:00 → UTC 06:00
 assert_eq!(Timezone::BEIJING, 8 * 3600 * 1000);
 
 // 5) Half-open interval [start, end)
@@ -136,7 +135,6 @@ cargo run --example dates_bytes   # const byte dates, extended years, round-trip
 | --- | --- | --- |
 | `DateTime<OFFSET>` | point in time | `Duration` (milliseconds relative to `2000-03-01`) |
 | `Duration` | exact duration | `i64` milliseconds |
-| `DurationNs` | nanosecond-precise duration (`std::time::Duration` counterpart) | `i128` nanoseconds |
 | `Period` | calendar duration | `i64` months |
 | `TimeRange<OFFSET>` | half-open range | two `DateTime` values |
 | `Timezone` | timezone offset constants | `i64` milliseconds |
@@ -155,25 +153,8 @@ const DT: DefaultDateTime = DefaultDateTime::from_ymd(2026, 7, 11);
 
 ```toml
 # Default timezone = UTC (tz-utc wins if both are enabled)
-const-time = { version = "1.3", features = ["tz-utc"] }
+const-time = { version = "1.3.1", features = ["tz-utc"] }
 ```
-
-### Nanosecond-precise durations (`DurationNs`)
-
-`Duration` stays at 8 B / 1 ms resolution. When nanosecond fidelity or `std::time::Duration` API parity is needed, use the additive `DurationNs` (`i128` ns, 16 B):
-
-```rust
-use const_time::{Duration, DurationNs};
-
-const D: DurationNs = DurationNs::from_nanos(1_000_000_001);
-assert_eq!((D.as_secs(), D.subsec_nanos()), (1, 1));
-assert_eq!(DurationNs::MAX.as_nanos(), 18_446_744_073_709_551_615_999_999_999);
-
-let exact: DurationNs = Duration::from_millis(1500).into();
-assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));
-```
-
-`From<std::time::Duration> for DurationNs` and `TryFrom<DurationNs> for std::time::Duration` are available with the `std` feature, and `Add`/`Sub<DurationNs>` are implemented for `std::time::Instant` / `SystemTime`.
 
 ## Design conventions
 
@@ -181,6 +162,21 @@ assert_eq!(Duration::try_from(exact), Ok(Duration::from_millis(1500)));
 - Chained offsets use SI unit symbols: `.d()` `.h()` `.min()` `.s()` `.ms()`, and calendar `.y()` `.m()`
 - Month crossing is computed precisely over a 400-year cycle, including leap years; `cross()` shifts by calendar months/years exactly, preserving the intra-month offset, so elapsed days depend on actual month lengths (28–31 days)
 - Supports `+` / `-` operator overloading, `Sum`, and const comparisons (`lt` / `le` / `eq`)
+
+## Nightly additions (`1.3.1-nightly`)
+
+Non-breaking `std::time::Duration`-aligned additions on top of 1.3.1, keeping the single `i64` millisecond representation (no enum types, no 128-bit duration struct):
+
+- Unit constants: `MILLISECOND`, `SECOND`, `MINUTE`, `HOUR`, `DAY`, `WEEK` (typed `Duration` values)
+- Sub-millisecond constructors (`from_micros`, `from_nanos`, `from_nanos_u128`, truncated to ms) and wide reads (`as_micros`, `as_nanos` → `i128`)
+- `abs_diff`, `checked_*` / `saturating_*` (signed `i64` semantics, matching `Mul<i64>` / `Div<i64>`)
+- `from_secs_f32`, `try_from_secs_f64/f32` (ties-to-even, rejects negative/non-finite/overflow), `as_secs_f32`, `mul_f64/f32`, `div_f64/f32`, `div_duration_f64/f32`, `TryFromFloatSecsError`
+- `Stopwatch`: clockless pure accumulator (`const fn` start/tick/stop/reset, elapsed deltas fed by the caller; no `std` and no clock source)
+- `Sleep` (`std` only): local single-shot wait with a private `Instant` anchor — `new` / `from_millis` / `reset` / `is_done` / `remaining` / `elapsed` / `wait`; public API uses only `Duration` / `i64`, and `wait` splits long sleeps into `2^24 ms` chunks to avoid Windows `INFINITE` fallback; with `win32` on Windows 10 1803+, uses a thread-local high-resolution waitable timer (zero third-party deps) with automatic fallback
+- `pow2_floor(gap)`: `const fn` quantization to the largest power of two ≤ `gap` (no division, `no_std` friendly), shared by countdown and sleep steps
+- `Timer` (`std` only): two-level timer scheduler — wall clock orders far deadlines, monotonic clock handles the near window (`NEAR_WINDOW_MS = 1 << 26`, ≈18.6 h); always fires the earliest due task only; L1 sleep uses three discrete tiers `L1_TIERS = [16, 20, 24]` (`2^16` = 65.5 s minute heartbeat / `2^20` = 17.5 min / `2^24` = 4.66 h horizon rebuild), chosen by half-gap tier placement, so `NEAR_WINDOW_MS = 4 × 2^24`; per-task tier via `add_with_tier` / `add_datetime_with_tier` / `add_after_with_tier` snaps down to `L1_TIERS`; `countdown_ms` / `countdown_ms_with` give a `2^n` stepped display never below the sleep step; wall-clock recheck before firing
+
+Existing `from_secs_f64` truncates and saturates as in 1.3.0; use `try_from_secs_f64` for std-compatible semantics.
 
 ## Performance and footprint
 
@@ -206,7 +202,6 @@ The only loops in the library live in the ISO byte-string helpers (`to_iso_date_
 | --- | --- | --- |
 | `DateTime<OFFSET>` | **8 B** | one `i64` millisecond reading, `Copy` |
 | `Duration` / `Period` | **8 B** | one `i64` |
-| `DurationNs` | **16 B** | one `i128` nanoseconds (same size as `std::time::Duration`) |
 | `TimeRange<OFFSET>` | **16 B** | two `DateTime` values |
 | `Timezone` | **0 B** | zero-sized type; all offsets are associated constants |
 | Byte-date buffer | ≤ 16 B | stack `[u8; N]` |

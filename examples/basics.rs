@@ -2,7 +2,7 @@
 //!
 //! 运行：`cargo run --example basics`
 
-use const_time::{BeijingDateTime, Duration, Period, TimeRange, Timezone, Weekday};
+use const_time::{BeijingDateTime, Duration, Period, TimeRange, Timezone};
 
 fn main() {
     // 1) 三种构造方式
@@ -23,8 +23,8 @@ fn main() {
     println!("Duration 构造: {}", from_dur.to_iso_string());
 
     // 2) 字段读取
-    println!("\n年/月/日:      {}/{}/{}", dt.year(), dt.subyear_month().as_ordinal(), dt.day());
-    println!("时/分/秒/毫秒: {}:{}:{}.{}", dt.hour(), dt.minute(), dt.second(), dt.millis());
+    println!("\n年/月/日:      {}/{}/{}", dt.year(), dt.subyear_month1(), dt.submonth_day1());
+    println!("时/分/秒/毫秒: {}:{}:{}.{}", dt.subday_hour(), dt.subhour_minute(), dt.subminute_second(), dt.subsecond_millis());
 
     // 3) 精确时长偏移（物理单位，毫秒精确）
     let later = dt.add(Duration::from_hours(5).min(30));
@@ -43,14 +43,14 @@ fn main() {
     println!("含终点:        {}", range.contains(dt.add(Duration::from_days(1))));
 
     // 6) 星期几与 ISO 8601 周（0 = 周一 … 6 = 周日；全 const、O(1)）
-    let wd: Weekday<{ Timezone::BEIJING }> = dt.weekday();
+    let wd = dt.weekday();
     let (iso_year, iso_week, iso_wd) = dt.iso_ywd();
-    println!("\n星期几:        {:?} ({})", wd, wd as i64);
-    println!("ISO 周:        {:04}-W{:02}-{}", iso_year, iso_week, iso_wd as i64 + 1);
+    println!("\n星期几:        {}", wd);
+    println!("ISO 周:        {:04}-W{:02}-{}", iso_year, iso_week, iso_wd + 1);
 
-    // Weekday<OFFSET_MS> 绑定时区语境：同一时刻换到 UTC，本地日期与星期可能差一天
+    // 星期几属于本地日期：同一时刻换到 UTC，本地日期与星期可能差一天
     let early = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
     let early_utc = early.to_timezone::<{ Timezone::UTC }>();
-    println!("北京凌晨:      {} {:?}", early.to_date_string(), early.weekday());
-    println!("同一时刻 UTC:  {} {:?}", early_utc.to_date_string(), early_utc.weekday());
+    println!("北京凌晨:      {} {}", early.to_date_string(), early.weekday());
+    println!("同一时刻 UTC:  {} {}", early_utc.to_date_string(), early_utc.weekday());
 }

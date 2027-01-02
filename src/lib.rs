@@ -15,14 +15,14 @@
 //! - 所有构造、字段读写、运算均为 `const fn`，可在 `const` 上下文中使用
 //! - **固定当地时间语义，不绑定具体时区**：`DateTime<const OFFSET_MS: i64>` 内部存的是 `OFFSET_MS` 指定时区的本地读数，时区由 const 泛型参数确定，编译期保证正确；`Timezone::*` 提供常用偏移常量，任意时区都可直接用该泛型参数表达
 //! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（该泛型参数对应时区的当地时间）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
-//! - 以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为周循环零点，`weekday(self)` 与 `iso_ywd(self)` 统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域 O(1) 推算星期几与 ISO 8601 周日期；返回同泛型 `Weekday<OFFSET_MS>`（`#[repr(i64)]`，`Monday = 0 … Sunday = 6`），类型层面绑定时区语境，无循环、无查表
+//! - 以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为周循环零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (i64, i64, i64)` 统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域 O(1) 推算星期几与 ISO 8601 周日期；无枚举、无循环、无查表
 //!
 //! # Cargo features
 //!
 //! | feature | 默认 | 作用 |
 //! | --- | --- | --- |
 //! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
-//! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，与 `std` 同开时本项优先 |
+//! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，并为 `Sleep` 启用高分辨率可等待计时器（零第三方依赖），与 `std` 同开时本项优先 |
 //! | `tz-beijing` | ✅ | 默认时区取北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向该时区 |
 //! | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同开时本项优先 |
 //!
@@ -39,7 +39,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! const-time = { version = "1.3", default-features = false }
+//! const-time = { version = "1.3.1", default-features = false }
 //! # 需要 no_std 下取当前时间（Windows）：features = ["win32"]
 //! # 默认时区切到 UTC：features = ["tz-utc"]（默认 tz-beijing 可省略）
 //! ```
@@ -47,13 +47,13 @@
 //! # 类型
 //!
 //! - [`DateTime`]：时间点（时刻），别名 [`BeijingDateTime`] / [`UtcDateTime`] / [`DefaultDateTime`]（随默认时区 feature 变化）
-//! - [`Duration`]：精确时长（物理单位，毫秒，8 B 紧凑表示）
-//! - [`DurationNs`]：纳秒精度时长（单个 `i128` 纳秒，16 B，对标 `std::time::Duration` 的无损补充类型；与 [`Duration`] 可显式互转）
+//! - [`Duration`]：精确时长（物理单位，毫秒）；[`pow2_floor`] 提供 2 的幂档位量化（倒计时 / 休眠共用）
 //! - [`Period`]：历法时段（按日历精确计算的年 / 月 / 季度）
 //! - [`TimeRange`]：时间区间（左闭右开 `[start, end)`）
 //! - [`Timezone`]：时区偏移常量（毫秒），其中 [`Timezone::DEFAULT`] 为当前默认时区，与 [`DEFAULT_OFFSET_MS`] 一致
-//! - [`Weekday<OFFSET_MS>`]：带时区泛型的 `#[repr(i64)]` 星期枚举（`Monday = 0 … Sunday = 6`），由 [`DateTime::weekday`] 返回，泛型与来源 `DateTime` 一致
-//! - [`Month`]：`#[repr(i64)]` 月份枚举（`January = 0 … December = 11`），与 [`Weekday`] 同构；由 [`DateTime::subyear_month`] 返回、由 [`DateTime::with_subyear_month`] 接受，`from_ordinal` / `as_ordinal` 衔接 1-based 读数，`from_index` 衔接 [`Period::subyear_month`]
+//! - [`Stopwatch`]：无时钟源的纯累计秒表（全 `const`，时间增量由调用方喂入）
+//! - [`Sleep`]：单次本地等待，可轮询可阻塞，公开 API 不暴露 `std` 类型（需 `std` feature）
+//! - [`Timer`]：两级定时调度器，墙钟定远期先后、近端窗口切单调时钟，每次只处理最早到期者（需 `std` feature）
 //!
 //! # 示例
 //!
@@ -69,7 +69,7 @@
 //! assert_eq!(NEXT.to_compact_date(), Some(*b"20261011"));
 //!
 //! const LATER: BeijingDateTime = DT.add(Duration::from_hours(5));
-//! assert_eq!(LATER.hour(), 19);
+//! assert_eq!(LATER.subday_hour(), 19);
 //! ```
 
 #![cfg_attr(not(feature = "std"), no_std)]
@@ -86,24 +86,26 @@ mod datetime;
 mod datetime_string;
 mod duration;
 mod duration_float;
-mod duration_ns;
-mod month;
 mod period;
 mod range;
+#[cfg(feature = "std")]
+mod sleep;
+mod stopwatch;
+#[cfg(feature = "std")]
+mod timer;
 mod timezone;
-mod weekday;
 
 pub use datetime::{BeijingDateTime, DateTime, DefaultDateTime, UtcDateTime};
-pub use duration::Duration;
-pub use duration_ns::{
-    DurationConversionError, DurationNs, DisplaySeconds, TryFromFloatSecsError, MAX_NANOS,
-    NANOS_PER_SEC,
-};
-pub use month::Month;
+pub use duration::{pow2_floor, Duration};
+pub use duration_float::TryFromFloatSecsError;
 pub use period::Period;
 pub use range::{BeijingTimeRange, DefaultTimeRange, TimeRange, UtcTimeRange};
+#[cfg(feature = "std")]
+pub use sleep::Sleep;
+pub use stopwatch::Stopwatch;
+#[cfg(feature = "std")]
+pub use timer::{Timer, TimerEvent, L1_TIERS, MAX_TIER, MIN_TIER, NEAR_WINDOW_MS};
 pub use timezone::Timezone;
-pub use weekday::Weekday;
 
 /// 北京时间偏移（毫秒，UTC+8），便于下游做 const 泛型参数。
 pub const BEIJING_OFFSET_MS: i64 = Timezone::BEIJING;
