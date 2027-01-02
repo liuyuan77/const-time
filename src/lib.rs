@@ -6,8 +6,9 @@
 //!
 //! 已在 Windows 环境下完整测试通过；其他环境尚未验证。
 //!
-//! 1.0 范围：核心类型与构造/运算/时区转换纳入稳定性承诺；字符串/字节转换扩展暂不纳入，功能可用且已测试。
-//! no_std 下 String 版格式化方法完全不实现，不给后续接口演进留包袱。
+//! 1.0 范围：核心类型与构造/运算/时区转换纳入稳定性承诺；字符串/字节转换扩展与 `1.3.1-nightly`
+//! 增量（`Stopwatch` / `Timer` / `Sleep` / `pow2_floor` / `Duration` 扩展）暂不纳入，功能可用且已测试。
+//! no_std 下 String 版格式化方法与 `Sleep` / `Timer` 完全不实现，不给后续接口演进留包袱。
 //!
 //! - 小而清晰：整体代码量小、模块直接，易于阅读、审计和嵌入
 //! - 符合 Rust 习惯：const 泛型、运算符重载、常见 trait 约定；不依赖宏或特殊抽象
@@ -15,13 +16,13 @@
 //! - 所有构造、字段读写、运算均为 `const fn`，可在 `const` 上下文中使用
 //! - **固定当地时间语义，不绑定具体时区**：`DateTime<const OFFSET_MS: i64>` 内部存的是 `OFFSET_MS` 指定时区的本地读数，时区由 const 泛型参数确定，编译期保证正确；`Timezone::*` 提供常用偏移常量，任意时区都可直接用该泛型参数表达
 //! - `from_duration()` 与 `from_period()` 共用基准点 **2000-03-01 00:00:00.000（该泛型参数对应时区的当地时间）**：前者是精确毫秒偏移，后者以 2000 年 3 月为第 0 月；内部以单个 `i64` 毫秒存储
-//! - 以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为周循环零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (i64, i64, i64)` 统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域 O(1) 推算星期几与 ISO 8601 周日期；无枚举、无循环、无查表
+//! - 以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为周循环零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, iso_day)`（`iso_day` 为 ISO 标准 `1..=7`）统一用 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域 O(1) 推算星期几与 ISO 8601 周日期，并与 `from_iso_ywd()` 严格互逆；全 `i64`、无枚举、无循环、无查表
 //!
 //! # Cargo features
 //!
 //! | feature | 默认 | 作用 |
 //! | --- | --- | --- |
-//! | `std` | ✅ | 启用标准库：`now()`（SystemTime）与 `String` 格式化 API（1.0 现状） |
+//! | `std` | ✅ | 启用标准库：`now()`（SystemTime）、`String` 格式化 API，以及夜版的 `Sleep` / `Timer` |
 //! | `win32` | ❌ | Win32 平台优化：Windows 下用 `GetSystemTimePreciseAsFileTime` 替换时钟，并为 `Sleep` 启用高分辨率可等待计时器（零第三方依赖），与 `std` 同开时本项优先 |
 //! | `tz-beijing` | ✅ | 默认时区取北京时间（UTC+8）：`DefaultDateTime` / `DefaultTimeRange` 指向该时区 |
 //! | `tz-utc` | ❌ | 默认时区取 UTC；与 `tz-beijing` 同开时本项优先 |
@@ -33,8 +34,9 @@
 //! 「泛型参数指定时区的当地时间」，任意时区通过 `DateTime<{ Timezone::XXX }>` 直接表达，不受 feature 影响。
 //!
 //! 关闭默认 feature 即为纯 `no_std`（只依赖 core）——这是「无当前时间、无 String」版本：
-//! 不提供 `now()`，也不提供 `*_string()` 格式化 API；所有构造、运算、时区转换和字节日期 API 全部可用。
-//! 字符串格式化属于 1.0 稳定性承诺之外的扩展，未来有条件时再补回；当前 no_std 下完全不实现，
+//! 不提供 `now()`、`*_string()` 格式化 API，也不提供 `Sleep` / `Timer`；所有构造、运算、时区转换、
+//! 字节日期 API，以及夜版的 `Stopwatch` / `pow2_floor` / `Duration` 扩展全部可用。
+//! 字符串格式化与 `Sleep` / `Timer` 属于 1.0 稳定性承诺之外的扩展，当前 no_std 下完全不实现，
 //! 不给后续接口演进留包袱：
 //!
 //! ```toml

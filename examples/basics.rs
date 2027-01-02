@@ -42,11 +42,11 @@ fn main() {
     println!("含起点:        {}", range.contains(dt));
     println!("含终点:        {}", range.contains(dt.add(Duration::from_days(1))));
 
-    // 6) 星期几与 ISO 8601 周（0 = 周一 … 6 = 周日；全 const、O(1)）
+    // 6) 星期几（0-6）与 ISO 8601 周（D 1-7）；全 const、O(1)，两者可直接互转
     let wd = dt.weekday();
-    let (iso_year, iso_week, iso_wd) = dt.iso_ywd();
+    let (iso_year, iso_week, iso_day) = dt.iso_ywd();
     println!("\n星期几:        {}", wd);
-    println!("ISO 周:        {:04}-W{:02}-{}", iso_year, iso_week, iso_wd + 1);
+    println!("ISO 周:        {:04}-W{:02}-{}", iso_year, iso_week, iso_day);
 
     // 星期几属于本地日期：同一时刻换到 UTC，本地日期与星期可能差一天
     let early = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
