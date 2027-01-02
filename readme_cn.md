@@ -6,6 +6,8 @@
 
 目前已具备生产级使用条件：零依赖、代码量小且易于审计，const 计算行为确定。
 
+> **1.3.0 已废弃。** 其中的 `*_of_*` 命名、deprecated 旧名与 `Weekday<OFFSET_MS>` 枚举均在 1.3.1 取消。依赖请固定写 `"1.3.1"`，**不要写 `"1.3"`**（仍可能解析到废弃的 1.3.0）；详见[从 1.2.x 及废弃的 1.3.0 迁移](#从-12x-及废弃的-130-迁移)。若需沿用旧 API，请固定 `"1.2.2"`。
+
 已在 Windows 环境下完整测试通过；其他环境尚未验证。
 
 和 `chrono`、`time` 这类库不同，`const-time` 从零设计，目标是**代码干净、实现简洁、总量小，并符合 Rust 习惯**：
@@ -51,8 +53,42 @@ assert_eq!(LATER.subday_hour(), 19);
 
 ```toml
 [dependencies]
-const-time = "1.3.1"
+const-time = "1.3.1"   # 精确 1.3.x；不要写 "1.3"（可能解析到已废弃的 1.3.0）
+# 若继续沿用 1.2.x API：const-time = "1.2.2"
 ```
+
+## 从 1.2.x 及废弃的 1.3.0 迁移
+
+`1.3.0` 曾引入 `Weekday<OFFSET_MS>` 与 `*_of_*` 子单位命名；`1.3.1` 已全部取消，全库收口到纯 `i64` 与 `sub<更大单位>_<子单位>` 命名（对齐标准库 `Duration::subsec_*`）。**`1.3.0` 已废弃**，建议直接从 `1.2.2` 升到 `1.3.1`。
+
+**1.3.1 相对 1.2.x 的新增：**
+
+- O(1) 星期几与 ISO 周，全部在 `i64` 毫秒域完成：`DateTime::WEEK_ANCHOR`（本地 `2000-02-28`，周一）、`weekday(self) -> i64`（`0..=6`，0 = 周一）、`iso_ywd(self) -> (iso_year, week, iso_day)`（`week` 为 `1..=52/53`，`iso_day` 按 ISO 8601 为 `1..=7`），以及严格互逆的 `from_iso_ywd(iso_year, week, iso_day)`；无枚举、无查表。
+- `Duration::ZERO`、`Duration::MIN`、`Duration::MAX`（可在 `const` 中使用的 `i64` 毫秒边界常量）。
+- 标量运算符补齐：`i64 * Duration`、`MulAssign<i64>`、`DivAssign<i64>`。
+- 复杂度与资源占用承诺（见下文性能章节）：核心全 O(1)、`DateTime` 仅 8 B、唯一静态表 96 B。
+
+**方法改名 / 取消对照（1.2.x → 1.3.1）：**
+
+| 类型 | 1.2.x | 1.3.1 | 范围 |
+| --- | --- | --- | --- |
+| `DateTime` | `month()` / `with_month()` | `subyear_month1()` / `with_subyear_month1()` | `1..=12` |
+| `DateTime` | `day()` / `with_day()` | `submonth_day1()` / `with_submonth_day1()` | `1..=31` |
+| `DateTime` | `hour()` / `with_hour()` | `subday_hour()` / `with_subday_hour()` | `0..=23` |
+| `DateTime` | `minute()` / `with_minute()` | `subhour_minute()` / `with_subhour_minute()` | `0..=59` |
+| `DateTime` | `second()` / `with_second()` | `subminute_second()` / `with_subminute_second()` | `0..=59` |
+| `DateTime` | `millis()` / `with_millis()` | `subsecond_millis()` / `with_subsecond_millis()` | `0..=999` |
+| `Duration` | `hour()` / `with_hour()` | `subday_hour()` / `with_subday_hour()` | `0..=23` |
+| `Duration` | `minute()` / `with_minute()` | `subhour_minute()` / `with_subhour_minute()` | `0..=59` |
+| `Duration` | `second()` / `with_second()` | `subminute_second()` / `with_subminute_second()` | `0..=59` |
+| `Duration` | `millis()` / `with_millis()` | `subsecond_millis()` / `with_subsecond_millis()` | `0..=999` |
+| `Period` | `month()` / `with_month()` | `subyear_month()` / `with_subyear_month()` | `0..=11` |
+| `Period` | `remaining_months_in_quarter()` | `subquarter_month()` | `0..=2` |
+| `Period` | `remaining_months()` | *取消*（与 `subyear_month()` 完全等价） | — |
+
+`DateTime::year()` / `with_year()`、`ymd()`、`ymd_hms()`、`from_ymd()`，以及全部 `from_*` / `as_*` / 链式偏移方法保持不变。1.3.1 不保留 deprecated 兼容别名：1.3.0 的 `*_of_*` 命名、4 个 deprecated 旧名与 `Weekday<OFFSET_MS>` 枚举均已移除（`iso_ywd()` 第三个分量改为 `i64`，等于 `weekday() + 1`）。
+
+**后缀 `1` 约定：** 仅当同一 `sub*` 体系存在 0-based 与 1-based 两个版本时，1-based 一侧带后缀 `1`，共 4 个 `DateTime` 方法（`subyear_month1`、`with_subyear_month1`、`submonth_day1`、`with_submonth_day1`）；其余 `sub*` 与 `weekday()` 均为 base0（`year()` 采用虚拟 0 年，也按 base0）；`from_ymd` / `ymd` / `iso_ywd` / `from_iso_ywd` 依公历或 ISO 标准的 1-based 定义，不加后缀。
 
 ## Cargo features / no_std
 

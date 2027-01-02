@@ -6,6 +6,8 @@ A zero-dependency, `const`-first date and time library for Rust.
 
 It is production-ready: zero dependencies, a small auditable codebase, and deterministic `const` arithmetic.
 
+> **1.3.0 is deprecated.** Its `*_of_*` naming, deprecated legacy aliases, and the `Weekday<OFFSET_MS>` enum were removed in 1.3.1. Pin `"1.3.1"` — do **not** use `"1.3"`, which can still resolve to 1.3.0. See [Migration from 1.2.x and deprecated 1.3.0](#migration-from-12x-and-deprecated-130). If you need the previous API, pin `"1.2.2"`.
+
 Fully tested on Windows; results on other platforms have not been verified yet.
 
 Unlike `chrono`, `time`, and similar crates, `const-time` is designed from scratch around a **clean, concise, and idiomatic Rust codebase**:
@@ -53,8 +55,42 @@ The core types — `DateTime`, `Duration`, `Period`, `TimeRange`, `Timezone` —
 
 ```toml
 [dependencies]
-const-time = "1.3.1"
+const-time = "1.3.1"   # exact 1.3.x; do not write "1.3" (could resolve to deprecated 1.3.0)
+# To stay on the last 1.2.x release instead: const-time = "1.2.2"
 ```
+
+## Migration from 1.2.x and deprecated 1.3.0
+
+`1.3.0` introduced `Weekday<OFFSET_MS>` and `*_of_*` sub-unit names; `1.3.1` retracted all of those and unified the whole crate on plain `i64` with `sub<larger>_<unit>` names (aligned with std's `Duration::subsec_*`). **`1.3.0` is deprecated**; upgrading directly from `1.2.2` to `1.3.1` is recommended.
+
+**New in 1.3.1 (over 1.2.x):**
+
+- O(1) weekday / ISO week in the `i64` millisecond domain: `DateTime::WEEK_ANCHOR` (`2000-02-28`, local Monday), `weekday(self) -> i64` (`0..=6`, 0 = Monday), `iso_ywd(self) -> (iso_year, week, iso_day)` (`week` `1..=52/53`, `iso_day` `1..=7` per ISO 8601), and its strict inverse `from_iso_ywd(iso_year, week, iso_day)`. No enum, no lookup table.
+- `Duration::ZERO`, `Duration::MIN`, `Duration::MAX` (const `i64`-ms bounds).
+- Scalar operator symmetry: `i64 * Duration`, `MulAssign<i64>`, `DivAssign<i64>`.
+- Complexity / footprint guarantees documented below (O(1) core math, 8 B `DateTime`, 96 B static table).
+
+**Renamed / removed methods (1.2.x → 1.3.1):**
+
+| Type | 1.2.x | 1.3.1 | Range |
+| --- | --- | --- | --- |
+| `DateTime` | `month()` / `with_month()` | `subyear_month1()` / `with_subyear_month1()` | `1..=12` |
+| `DateTime` | `day()` / `with_day()` | `submonth_day1()` / `with_submonth_day1()` | `1..=31` |
+| `DateTime` | `hour()` / `with_hour()` | `subday_hour()` / `with_subday_hour()` | `0..=23` |
+| `DateTime` | `minute()` / `with_minute()` | `subhour_minute()` / `with_subhour_minute()` | `0..=59` |
+| `DateTime` | `second()` / `with_second()` | `subminute_second()` / `with_subminute_second()` | `0..=59` |
+| `DateTime` | `millis()` / `with_millis()` | `subsecond_millis()` / `with_subsecond_millis()` | `0..=999` |
+| `Duration` | `hour()` / `with_hour()` | `subday_hour()` / `with_subday_hour()` | `0..=23` |
+| `Duration` | `minute()` / `with_minute()` | `subhour_minute()` / `with_subhour_minute()` | `0..=59` |
+| `Duration` | `second()` / `with_second()` | `subminute_second()` / `with_subminute_second()` | `0..=59` |
+| `Duration` | `millis()` / `with_millis()` | `subsecond_millis()` / `with_subsecond_millis()` | `0..=999` |
+| `Period` | `month()` / `with_month()` | `subyear_month()` / `with_subyear_month()` | `0..=11` |
+| `Period` | `remaining_months_in_quarter()` | `subquarter_month()` | `0..=2` |
+| `Period` | `remaining_months()` | *removed* (identical to `subyear_month()`) | — |
+
+`DateTime::year()` / `with_year()`, `ymd()`, `ymd_hms()`, `from_ymd()`, and all `from_*` / `as_*` / chained-offset methods are unchanged. No deprecated compatibility aliases are kept: `1.3.0`'s `*_of_*` names, its four `#[deprecated]` aliases, and `Weekday<OFFSET_MS>` are all gone in `1.3.1` (`iso_ywd()` now returns `i64` as its third element, `= weekday() + 1`).
+
+**Suffix `1` convention:** `1` marks the 1-based side only when a `sub*` family has both 0-based and 1-based variants — just four `DateTime` methods (`subyear_month1`, `with_subyear_month1`, `submonth_day1`, `with_submonth_day1`). All other `sub*` methods and `weekday()` are base0 (`year()` uses a virtual year 0, also base0); `from_ymd` / `ymd` / `iso_ywd` / `from_iso_ywd` follow calendar / ISO 1-based definitions without a suffix.
 
 ## Cargo features / no_std
 

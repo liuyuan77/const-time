@@ -5,7 +5,7 @@
 - crates.io：<https://crates.io/crates/const-time>
 - docs.rs：<https://docs.rs/const-time>
 - GitHub：<https://github.com/liuyuan77/const-time>
-- 当前版本：**1.3.1**（2026-12-31）
+- 当前版本：**1.3.1**（2026-12-31）；1.3.0 已废弃，依赖请固定 `"1.3.1"`（勿写 `"1.3"`），旧 API 可固定 `"1.2.2"`
 - MSRV：Rust 1.70
 
 ## 为什么选 const-time

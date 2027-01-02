@@ -671,7 +671,7 @@ index a3cbf74..c50ad62 100644
 ## 1.3.1 子单位命名统一与 Duration 边界常量（1.3.0 部分 API 取消）
 
 - 版本升至 `1.3.1`（`Cargo.toml` / `Cargo.lock`）；README / readme_cn.md / INTRO_MSDN.md / lib.rs 中的依赖约束由 `"1.3"` 提高为 `"1.3.1"`，避免解析到 1.3.0 已取消的 API。本版本尚未发布。
-- **1.3.0 取消声明**：crates.io 上已发布的 1.3.0 不撤回，但其中 `Duration` 的 `day_of_week` 格式（`*_of_*`）方法组、4 个 `#[deprecated]` 旧名，`DateTime` 的旧 `with_*` 字段设置方法与旧字段读取方法 `month()` / `day()` / `hour()` / `minute()` / `second()` / `millis()`，以及 `Period` 的旧月份与余数方法，同时移除 1.3.0 新增的 `Weekday<OFFSET_MS>` 枚举（`weekday()` / `iso_ywd()` 返回类型收口为 `i64`）自 1.3.1 起**取消且不再保留兼容别名**；从 1.3.0 迁移需按下列映射修改调用。1.3.0 新增的 `DateTime::WEEK_ANCHOR` 保留不变。
+- **1.3.0 废弃声明**：crates.io 上已发布的 1.3.0 已废弃，请勿在新依赖中使用（应固定 `1.3.1`；需要旧 API 则固定 `1.2.2`；历史 lockfile 仍可用），其中 `Duration` 的 `day_of_week` 格式（`*_of_*`）方法组、4 个 `#[deprecated]` 旧名，`DateTime` 的旧 `with_*` 字段设置方法与旧字段读取方法 `month()` / `day()` / `hour()` / `minute()` / `second()` / `millis()`，以及 `Period` 的旧月份与余数方法，同时移除 1.3.0 新增的 `Weekday<OFFSET_MS>` 枚举（`weekday()` / `iso_ywd()` 返回类型收口为 `i64`）自 1.3.1 起**取消且不再保留兼容别名**；从 1.3.0 迁移需按下列映射修改调用。1.3.0 新增的 `DateTime::WEEK_ANCHOR` 保留不变。
 - 命名格式切换为 `sub<更大单位>_<子单位>`（对齐标准库 `Duration::subsec_*`），全部仍为 `pub const fn`：
   - `day_of_week()` → `subweek_day()`（0..=6，与 `as_weeks()` 配套）
   - `hour_of_day()` → `subday_hour()`（0..=23，与 `as_days()` 配套）
