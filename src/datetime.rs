@@ -44,7 +44,7 @@
 //! |       | `to_time_string()` | 时间部分 |
 //! | 运算 | `diff(other)` | 返回 Duration |
 //! | 视图 | `as_duration()` | 获取内部 Duration 值 |
-//! | 星期 | `WEEK_ANCHOR`, `weekday()`, `iso_ywd()`, `from_iso_ywd()` | 星期几（0-6）与 ISO 周日期互转 |
+//! | 星期 | `WEEK_ANCHOR`, `weekday()`, `iso_ywd()`, `from_iso_ywd()` | 星期几（0-6）与 ISO 周日期（`D` 1-7）互转 |
 //! | 运算 | `diff(other)` | 返回 Duration |
 //! |      | `sub(duration)` | 精确时长减 |
 //! |      | `lt()`, `le()`, `eq()` | const 比较 |
@@ -542,28 +542,29 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
         self.diff(Self::WEEK_ANCHOR).subweek_day()
     }
 
-    /// ISO 8601 周日期：`(iso_year, week, dow)`
+    /// ISO 8601 周日期：`(iso_year, week, iso_day)`
     ///
     /// - 周一为一周第一天，第 1 周是包含当年 1 月 4 日（等价于含当年第一个周四）的那一周；
     /// - `iso_year` 由**本周周四**的公历年决定，因此 1 月初可能归属上一 ISO 年、12 月末可能归属下一 ISO 年；
     /// - `week` 范围 `1..=52/53`，由周一序号之差求得（整除）；
-    /// - 第三个分量 `dow` 为 `0..=6`（0 = 周一 … 6 = 周日），由取余求得。
-    ///   注意 ISO 字符串 `YYYY-Www-D` 中 `D = 1..=7`，本库沿用 0 起步口径，需 `+ 1` 转换。
+    /// - 第三个分量 `iso_day` 为 ISO 标准 `1..=7`（周一 = 1 … 周日 = 7），
+    ///   直接对应 ISO 字符串 `YYYY-Www-D` 的 `D`，即 `weekday() + 1`。
     ///
+    /// 与 [`Self::from_iso_ywd`] 严格互逆：`from_iso_ywd(dt.iso_ywd()) == dt`。
     /// 全程 `O(1)`、`const fn`、无循环、无查表、零分配。
     ///
     /// ```rust
     /// use const_time::BeijingDateTime;
     ///
     /// const CROSS: BeijingDateTime = BeijingDateTime::from_ymd(2027, 1, 1);
-    /// // 2027-01-01 属于 2026 年第 53 周周五（本库周五 = 4）
-    /// assert_eq!(CROSS.iso_ywd(), (2026, 53, 4));
+    /// // 2027-01-01 属于 2026 年第 53 周周五（周五 = 5）
+    /// assert_eq!(CROSS.iso_ywd(), (2026, 53, 5));
     ///
     /// const NEXT: BeijingDateTime = BeijingDateTime::from_ymd(2027, 1, 4);
-    /// assert_eq!(NEXT.iso_ywd(), (2027, 1, 0));
+    /// assert_eq!(NEXT.iso_ywd(), (2027, 1, 1));
     ///
     /// const BASE: BeijingDateTime = BeijingDateTime::from_ymd(2000, 3, 1);
-    /// assert_eq!(BASE.iso_ywd(), (2000, 9, 2));
+    /// assert_eq!(BASE.iso_ywd(), (2000, 9, 3));
     /// ```
     pub const fn iso_ywd(self) -> (i64, i64, i64) {
         let delta = self.diff(Self::WEEK_ANCHOR); // 起点对齐周一
@@ -579,14 +580,14 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
             .as_weeks();
         let week = q - q1 + 1;
 
-        (iso_year, week, dow)
+        (iso_year, week, dow + 1)
     }
 
     /// 由 ISO 8601 周日期构造本时区的本地零点：`(iso_year, week, iso_day)`
     ///
-    /// 与 [`Self::iso_ywd`] 互逆，但星期参数采用 ISO 标准 `1..=7`（周一 = 1 … 周日 = 7），
-    /// 直接对应 ISO 字符串 `YYYY-Www-D` 的第三段；`iso_ywd()` 的第三个分量为 `0..=6`，
-    /// 故往返时 `iso_day = dow + 1`。`week` 为 `1..=52/53`，第 1 周即包含当年 1 月 4 日的那一周。
+    /// 与 [`Self::iso_ywd`] 严格互逆：`from_iso_ywd(dt.iso_ywd()) == dt`。
+    /// 星期参数采用 ISO 标准 `1..=7`（周一 = 1 … 周日 = 7），直接对应 ISO 字符串
+    /// `YYYY-Www-D` 的第三段；`week` 为 `1..=52/53`，第 1 周即包含当年 1 月 4 日的那一周。
     ///
     /// 全程 `O(1)`、`const fn`、无循环、无查表、零分配。
     ///
@@ -595,7 +596,7 @@ impl<const OFFSET_MS: i64> DateTime<OFFSET_MS> {
     ///
     /// const CROSS: BeijingDateTime = BeijingDateTime::from_iso_ywd(2026, 53, 5);
     /// assert_eq!(CROSS.ymd(), (2027, 1, 1)); // 2026-W53-5
-    /// assert_eq!(CROSS.iso_ywd(), (2026, 53, 4));
+    /// assert_eq!(CROSS.iso_ywd(), (2026, 53, 5));
     ///
     /// const NEXT: BeijingDateTime = BeijingDateTime::from_iso_ywd(2027, 1, 1);
     /// assert_eq!(NEXT.ymd(), (2027, 1, 4)); // 2027-W01-1
@@ -1328,37 +1329,37 @@ mod tests {
 
     #[test]
     fn iso_ywd_boundaries() {
-        // 跨年边界：ISO 周年≠公历年
-        assert_eq!(UtcDateTime::from_ymd(2027, 1, 1).iso_ywd(), (2026, 53, 4));
-        assert_eq!(UtcDateTime::from_ymd(2027, 1, 4).iso_ywd(), (2027, 1, 0));
-        assert_eq!(UtcDateTime::from_ymd(2019, 12, 30).iso_ywd(), (2020, 1, 0));
-        assert_eq!(UtcDateTime::from_ymd(2020, 12, 31).iso_ywd(), (2020, 53, 3));
-        assert_eq!(UtcDateTime::from_ymd(2021, 1, 1).iso_ywd(), (2020, 53, 4));
-        assert_eq!(UtcDateTime::from_ymd(2026, 12, 31).iso_ywd(), (2026, 53, 3));
-        assert_eq!(UtcDateTime::from_ymd(2026, 1, 1).iso_ywd(), (2026, 1, 3));
+        // 跨年边界：ISO 周年≠公历年，D 为 ISO 标准 1..=7
+        assert_eq!(UtcDateTime::from_ymd(2027, 1, 1).iso_ywd(), (2026, 53, 5));
+        assert_eq!(UtcDateTime::from_ymd(2027, 1, 4).iso_ywd(), (2027, 1, 1));
+        assert_eq!(UtcDateTime::from_ymd(2019, 12, 30).iso_ywd(), (2020, 1, 1));
+        assert_eq!(UtcDateTime::from_ymd(2020, 12, 31).iso_ywd(), (2020, 53, 4));
+        assert_eq!(UtcDateTime::from_ymd(2021, 1, 1).iso_ywd(), (2020, 53, 5));
+        assert_eq!(UtcDateTime::from_ymd(2026, 12, 31).iso_ywd(), (2026, 53, 4));
+        assert_eq!(UtcDateTime::from_ymd(2026, 1, 1).iso_ywd(), (2026, 1, 4));
         // 锚点与基准点
-        assert_eq!(UtcDateTime::from_ymd(2000, 2, 28).iso_ywd(), (2000, 9, 0));
-        assert_eq!(UtcDateTime::from_ymd(2000, 3, 1).iso_ywd(), (2000, 9, 2));
+        assert_eq!(UtcDateTime::from_ymd(2000, 2, 28).iso_ywd(), (2000, 9, 1));
+        assert_eq!(UtcDateTime::from_ymd(2000, 3, 1).iso_ywd(), (2000, 9, 3));
     }
 
     #[test]
     fn iso_ywd_const_and_within_day_and_timezone() {
         const D: BeijingDateTime = BeijingDateTime::from_ymd(2026, 7, 11).h(1);
         const YWD: (i64, i64, i64) = D.iso_ywd();
-        assert_eq!(YWD, (2026, 28, 5));
+        assert_eq!(YWD, (2026, 28, 6));
+        assert_eq!(YWD.2, D.weekday() + 1);
         // h/min/s/ms 是「添加」，01:00 + 22:59:59.999 仍在同一天
         assert_eq!(D.iso_ywd(), D.h(22).min(59).s(59).ms(999).iso_ywd());
-        // 同一时刻换到 UTC 是 2026-07-10 17:00，仍在第 28 周但为周五(4)
+        // 同一时刻换到 UTC 是 2026-07-10 17:00，仍在第 28 周但为周五(5)
         let utc = D.to_timezone::<{ Timezone::UTC }>();
-        assert_eq!(utc.iso_ywd(), (2026, 28, 4));
+        assert_eq!(utc.iso_ywd(), (2026, 28, 5));
     }
 
     #[test]
     fn from_iso_ywd_boundaries_and_const() {
-        // iso_day 为 ISO 标准 1..=7，与 iso_ywd() 的 dow(0..=6) 差 1
         const CROSS: BeijingDateTime = BeijingDateTime::from_iso_ywd(2026, 53, 5);
         assert_eq!(CROSS.ymd(), (2027, 1, 1));
-        assert_eq!(CROSS.iso_ywd(), (2026, 53, 4));
+        assert_eq!(CROSS.iso_ywd(), (2026, 53, 5));
 
         const NEXT: BeijingDateTime = BeijingDateTime::from_iso_ywd(2027, 1, 1);
         assert_eq!(NEXT.ymd(), (2027, 1, 4));
@@ -1368,7 +1369,7 @@ mod tests {
 
         const BASE: BeijingDateTime = BeijingDateTime::from_iso_ywd(2000, 9, 3);
         assert_eq!(BASE.ymd(), (2000, 3, 1));
-        assert_eq!(BASE.iso_ywd(), (2000, 9, 2));
+        assert_eq!(BASE.iso_ywd(), (2000, 9, 3));
     }
 
     #[test]
@@ -1378,8 +1379,8 @@ mod tests {
         let days = 16 * 366;
         for i in 0..days {
             let dt = start.add(Duration::from_days(i));
-            let (iso_year, week, dow) = dt.iso_ywd();
-            let back = UtcDateTime::from_iso_ywd(iso_year, week, dow + 1);
+            let (iso_year, week, iso_day) = dt.iso_ywd();
+            let back = UtcDateTime::from_iso_ywd(iso_year, week, iso_day);
             assert_eq!(back.as_duration(), dt.as_duration(), "roundtrip failed at {i}");
         }
     }

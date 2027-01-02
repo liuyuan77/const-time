@@ -17,7 +17,7 @@
 - **时区即类型**：时区是 const 泛型参数 `DateTime<const OFFSET: i64>`，编译期保证时区正确，运行时零开销。
 - **单一 i64 存储**：内部就是一个毫秒整数，基准点为 `2000-03-01 00:00:00.000`（当地时区），拷贝即赋值。
 - **时间与内存开销极小**：核心操作全部 **O(1)**——无循环、无递归、无堆分配；`DateTime` 仅 **8 字节**，`TimeRange` **16 字节**，全库唯一静态查找表 96 字节。
-- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, dow)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；全 `i64` 口径、无枚举、无查表；另有 O(1) 逆构造 `from_iso_ywd(iso_year, week, iso_day)`，其中 `iso_day` 采用 ISO 标准 `1..=7`（`= dow + 1`）。
+- **星期几与 ISO 周 O(1) 推算**：以显式常量日期 `DateTime::WEEK_ANCHOR`（本地 `2000-02-28 00:00:00.000`，周一）为零点，`weekday(self) -> i64`（`0..=6`，0 = 周一）与 `iso_ywd(self) -> (iso_year, week, iso_day)` 统一由 `self.diff(Self::WEEK_ANCHOR)` 在 `i64` 毫秒域算出（取余得星期、整除得周序号）；全 `i64` 口径、无枚举、无查表；`iso_day` 遵循 ISO 标准 `1..=7`（`= weekday() + 1`），与 O(1) 逆构造 `from_iso_ywd(iso_year, week, iso_day)` 严格互逆。
 - **物理时间与历法时间分离**：`Duration`（毫秒，精确）与 `Period`（历法年月，按日历精确）各司其职。一个月有 28–31 天，不会被当作固定毫秒数。
 
 ## 核心卖点：编译期算完，运行时零开销
